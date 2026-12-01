@@ -61,6 +61,10 @@ jobs:
       ADMIN: ${{ needs.config.outputs.admin }}
     steps:
       - uses: actions/checkout@v4
+      - name: OIDC-Angaben anzeigen (Diagnose, ohne Token)
+        run: |
+          T=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+          echo "$T" | cut -d. -f2 | python3 -c "import sys,base64,json;p=sys.stdin.read().strip();p+='='*(-len(p)%4);d=json.loads(base64.urlsafe_b64decode(p));print({k:d.get(k) for k in ('sub','aud','iss','repository','ref','repository_owner')})"
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ needs.config.outputs.role }}
