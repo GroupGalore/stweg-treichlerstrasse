@@ -1,0 +1,35 @@
+name: Diagnose
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    env:
+      STACK: stweg-treichlerstrasse
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguration
+        run: set -a; . infra/deploy.env; set +a; echo "AWS_ROLE_ARN=$AWS_ROLE_ARN" >> $GITHUB_ENV; echo "AWS_REGION=$AWS_REGION" >> $GITHUB_ENV
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: API und Protokolle pruefen
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          API=$(out ApiUrl); SITE=$(out SiteUrl); POOL=$(out UserPoolId)
+          echo "API=$API SITE=$SITE"
+          echo "--- Preflight"; curl -s -i -X OPTIONS "$API/api/me" -H "Origin: $SITE" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization,content-type" | head -15
+          echo "--- ohne Token"; curl -s -i "$API/api/me" -H "Origin: $SITE" | head -12
+          echo "--- Benutzer"; aws cognito-idp list-users --user-pool-id "$POOL" --query "Users[].{u:Username,s:UserStatus,a:Attributes}" --output json | head -40
+          for g in verwaltung eigentuemer mieter; do echo "Gruppe $g:"; aws cognito-idp list-users-in-group --user-pool-id "$POOL" --group-name $g --query "Users[].Username" --output text; done
+          FN=$(aws cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id ApiFunction --query StackResourceDetail.PhysicalResourceId --output text)
+          echo "--- Protokoll $FN"
+          aws logs tail "/aws/lambda/$FN" --since 3h --format short | tail -60 || true
+          echo "--- API-Routen"; AID=$(echo "$API" | sed -E 's#https://([^.]+).*#\1#'); aws apigatewayv2 get-routes --api-id $AID --query "Items[].{r:RouteKey,a:AuthorizationType}" --output table
