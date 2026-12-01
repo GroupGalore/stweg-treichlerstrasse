@@ -67,6 +67,37 @@ jobs:
           aws-region: ${{ needs.config.outputs.region }}
       - uses: aws-actions/setup-sam@v2
         with: {use-installer: true}
+      - name: Absender fuer Anmelde-Mails in Frankfurt vorbereiten
+        run: |
+          ACC=$(aws sts get-caller-identity --query Account --output text)
+          R=eu-central-1
+          if ! aws sesv2 get-email-identity --region $R --email-identity "$SENDER" >/dev/null 2>&1; then
+            aws sesv2 create-email-identity --region $R --email-identity "$SENDER" >/dev/null
+            echo "::notice::Bestaetigungs-Mail fuer $SENDER (Region Frankfurt) verschickt."
+          fi
+          POLICY=$(printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":["cognito-idp.%s.amazonaws.com"]},"Action":["SES:SendEmail","SES:SendRawEmail"],"Resource":"arn:aws:ses:%s:%s:identity/%s","Condition":{"StringEquals":{"aws:SourceAccount":"%s"},"ArnLike":{"aws:SourceArn":"arn:aws:cognito-idp:%s:%s:userpool/*"}}}]}' "$REGION" "$R" "$ACC" "$SENDER" "$ACC" "$REGION" "$ACC")
+          aws sesv2 create-email-identity-policy --region $R --email-identity "$SENDER" --policy-name cognito-zuerich --policy "$POLICY" 2>/dev/null \
+            || aws sesv2 update-email-identity-policy --region $R --email-identity "$SENDER" --policy-name cognito-zuerich --policy "$POLICY"
+          # Produktionszugang auch in Frankfurt beantragen (einmalig), damit Codes an alle Adressen gehen
+          if [ "$(aws sesv2 get-account --region $R --query 'Details.ReviewDetails.Status' --output text 2>/dev/null)" = "None" ] && \
+             [ "$(aws sesv2 get-account --region $R --query ProductionAccessEnabled --output text)" = "False" ]; then
+            aws sesv2 put-account-details --region $R --production-access-enabled --mail-type TRANSACTIONAL \
+              --website-url https://github.com/GroupGalore/stweg-treichlerstrasse --contact-language EN \
+              --use-case-description "Private portal of a Swiss condominium owners' association (8 units). Transactional emails only: one-time sign-in codes, account invitations and half-yearly statements to about 15 known recipients. No marketing. Recipients are added manually by the administrator." \
+              && echo "::notice::Produktionszugang SES Frankfurt beantragt." || true
+          fi
+          V=$(aws sesv2 get-email-identity --region $R --email-identity "$SENDER" --query VerifiedForSendingStatus --output text)
+          if [ "$V" != "True" ]; then
+            echo "::error::$SENDER ist in der Region Frankfurt noch nicht bestaetigt. Link im Mail von AWS anklicken und danach erneut ausrollen."
+            exit 1
+          fi
+      - name: Fehlgeschlagenen Erstversuch aufraeumen
+        run: |
+          ST=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo NONE)
+          if [ "$ST" = "ROLLBACK_COMPLETE" ]; then
+            aws cloudformation delete-stack --stack-name "$STACK"
+            aws cloudformation wait stack-delete-complete --stack-name "$STACK"
+          fi
       - name: Infrastruktur ausrollen
         run: |
           sam build --template-file infra/template.yaml

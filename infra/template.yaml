@@ -12,6 +12,12 @@ Parameters:
   AdminEmail:
     Type: String
     Description: E-Mail-Adresse der Verwaltung; erhaelt beim ersten Ausrollen Zugang zum Verwaltungsbereich
+  CognitoSesRegion:
+    Type: String
+    Default: eu-central-1
+    Description: >
+      SES-Region fuer die Anmelde-Mails von Cognito. Fuer Benutzerverzeichnisse in Zuerich
+      verlangt AWS eine bestaetigte Identitaet in Frankfurt (eu-central-1).
 
 Globals:
   Function:
@@ -134,7 +140,7 @@ Resources:
           RequireSymbols: false
       EmailConfiguration:
         EmailSendingAccount: DEVELOPER
-        SourceArn: !Sub "arn:aws:ses:${AWS::Region}:${AWS::AccountId}:identity/${SenderEmail}"
+        SourceArn: !Sub "arn:aws:ses:${CognitoSesRegion}:${AWS::AccountId}:identity/${SenderEmail}"
         From: !Sub "STWEG Treichlerstrasse 2 <${SenderEmail}>"
       Schema:
         - {Name: owner, AttributeDataType: String, Mutable: true}
