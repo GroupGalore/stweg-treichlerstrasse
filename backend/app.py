@@ -35,7 +35,11 @@ SITE_URL = os.environ.get("SITE_URL", "")
 ROLES = ("verwaltung", "eigentuemer", "mieter")
 PER_RE = re.compile(r"^[IVX]+-\d{4}$")
 OWNER_RE = re.compile(r"^E\d{1,3}$")
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
+
+
+def split_emails(v):
+    return [x.strip().lower() for x in re.split(r"[,;\s]+", v or "") if x.strip()]
 
 _s3 = _ses = _idp = None
 
@@ -224,17 +228,18 @@ def html_to_text(h):
 
 
 def send_mail(to, subject, html_body, attachment=None):
+    to = split_emails(to) if isinstance(to, str) else list(to)
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = formataddr(("STWEG Treichlerstrasse 2", SENDER))
-    msg["To"] = to
+    msg["To"] = ", ".join(to)
     msg["Reply-To"] = SENDER
     msg.set_content(html_to_text(html_body))
     msg.add_alternative(f"<html><body style=\"font-family:Arial,sans-serif;font-size:14px\">{html_body}</body></html>", subtype="html")
     if attachment:
         name, data = attachment
         msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
-    ses().send_email(FromEmailAddress=SENDER, Destination={"ToAddresses": [to]},
+    ses().send_email(FromEmailAddress=SENDER, Destination={"ToAddresses": to},
                      Content={"Raw": {"Data": msg.as_bytes()}})
 
 
@@ -319,6 +324,8 @@ def upload_key(name):
         return f"data/payments/{m.group(1)}.json", "application/json"
     if name == "mieter.json":
         return "data/mieter.json", "application/json"
+    if name == "contacts.json":
+        return "data/contacts.json", "application/json"
     m = re.match(r"^rg-([IVX]+-\d{4})-(E\d{1,3})\.pdf$", name)
     if m:
         return f"pdf/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
@@ -376,9 +383,11 @@ def route(method, path, event):
         oid = path.rsplit("/", 1)[1]
         if not OWNER_RE.match(oid):
             raise HttpError(400, "Eigentümer-ID ungültig")
-        email = (b.get("email") or "").strip()
-        if email and not EMAIL_RE.match(email):
-            raise HttpError(400, "E-Mail-Adresse ungültig")
+        emails = split_emails(b.get("email"))
+        bad = [x for x in emails if not EMAIL_RE.match(x)]
+        if bad:
+            raise HttpError(400, "E-Mail-Adresse ungültig: " + ", ".join(bad))
+        email = ", ".join(emails)
         contacts = get_json("data/contacts.json", {})
         contacts[oid] = {"email": email, "anrede": (b.get("anrede") or "").strip()[:200]}
         put_json("data/contacts.json", contacts)

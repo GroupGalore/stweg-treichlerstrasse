@@ -94,8 +94,12 @@ def test_contacts_preview_send(env):
     assert "Rundung" in call(app, "POST", "/api/admin/preview", ["verwaltung"], body={"per": "II-2026", "owner": "E2"})[1]["html"]
     s, b = call(app, "POST", "/api/admin/send", ["verwaltung"], email="admin@example.ch", body={"per": "II-2026", "owners": ["E2"], "test": True})
     assert b["results"][0]["to"] == "admin@example.ch" and sent[-1][1].startswith("[Test]")
+    s, b = call(app, "PUT", "/api/admin/contacts/E2", ["verwaltung"], body={"email": "a@x.ch; B@y.ch"})
+    assert b["contacts"]["E2"]["email"] == "a@x.ch, b@y.ch"
+    call(app, "POST", "/api/admin/send", ["verwaltung"], body={"per": "II-2026", "owners": ["E2"]})
+    assert sent[-1][0] == "a@x.ch, b@y.ch"
     log = call(app, "GET", "/api/admin/state", ["verwaltung"])[1]["sendlog"]
-    assert len(log) == 1 and log[0]["owner"] == "E1"
+    assert len(log) == 2 and log[0]["owner"] == "E1"
 
 
 def test_users_and_upload(env):
@@ -108,6 +112,7 @@ def test_users_and_upload(env):
     assert call(app, "POST", "/api/admin/users", ["verwaltung"], body={"email": "x", "role": "mieter"})[0] == 400
     s, b = call(app, "POST", "/api/admin/upload-url", ["verwaltung"], body={"name": "rg-II-2026-E7.pdf"})
     assert b["key"] == "pdf/II-2026/E7.pdf"
+    assert call(app, "POST", "/api/admin/upload-url", ["verwaltung"], body={"name": "contacts.json"})[1]["key"] == "data/contacts.json"
     assert call(app, "POST", "/api/admin/upload-url", ["verwaltung"], body={"name": "../x.json"})[0] == 400
     s, b = call(app, "DELETE", "/api/admin/users", ["verwaltung"], body={"email": "anna@example.ch"})
     assert b["users"] == []

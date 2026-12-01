@@ -112,7 +112,7 @@ Statt der Variablen unten kann man die vier Werte auch in die Datei `infra/deplo
    `tools/export_data.py` (JSON) und `tools/make_pdfs.py` (PDF je Eigentümer).
 3. Im Portal unter **Daten hochladen** die Dateien hochladen. Fertig – Änderungen sind sofort sichtbar.
 
-Dateinamen im Datenpaket: `period-<Periode>.json`, `payments-<Periode>.json`, `mieter.json`,
+Dateinamen im Datenpaket: `period-<Periode>.json`, `payments-<Periode>.json`, `mieter.json`, `contacts.json` (Versandadressen),
 `rg-<Periode>-<Eigentümer-ID>.pdf` (z. B. `rg-II-2026-E1.pdf`).
 
 ## Änderungen am Portal
