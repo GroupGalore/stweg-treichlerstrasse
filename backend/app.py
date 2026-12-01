@@ -25,6 +25,7 @@ from email.message import EmailMessage
 from email.utils import formataddr
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError
 
 BUCKET = os.environ.get("DATA_BUCKET", "")
@@ -40,8 +41,15 @@ _s3 = _ses = _idp = None
 
 
 def s3():
+    # Regionale Adresse und SigV4: Zuerich ist eine Opt-in-Region, die globale S3-Adresse
+    # leitet dort um, was signierte Browser-Uploads (CORS) abbrechen laesst.
     global _s3
-    _s3 = _s3 or boto3.client("s3")
+    if not _s3:
+        region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+        kw = {"config": Config(signature_version="s3v4", s3={"addressing_style": "virtual"})}
+        if region:
+            kw.update(region_name=region, endpoint_url=f"https://s3.{region}.amazonaws.com")
+        _s3 = boto3.client("s3", **kw)
     return _s3
 
 
