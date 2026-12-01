@@ -79,12 +79,15 @@ jobs:
           aws sesv2 create-email-identity-policy --region $R --email-identity "$SENDER" --policy-name cognito-zuerich --policy "$POLICY" 2>/dev/null \
             || aws sesv2 update-email-identity-policy --region $R --email-identity "$SENDER" --policy-name cognito-zuerich --policy "$POLICY"
           # Produktionszugang auch in Frankfurt beantragen (einmalig), damit Codes an alle Adressen gehen
-          if [ "$(aws sesv2 get-account --region $R --query 'Details.ReviewDetails.Status' --output text 2>/dev/null)" = "None" ] && \
-             [ "$(aws sesv2 get-account --region $R --query ProductionAccessEnabled --output text)" = "False" ]; then
+          ACCJ=$(aws sesv2 get-account --region $R)
+          PE=$(echo "$ACCJ" | jq -r '.ProductionAccessEnabled')
+          RS=$(echo "$ACCJ" | jq -r '.Details.ReviewDetails.Status // "none"')
+          echo "::notice::SES Frankfurt: Produktionszugang=$PE, Antrag=$RS"
+          if [ "$PE" = "false" ] && [ "$RS" = "none" ]; then
             aws sesv2 put-account-details --region $R --production-access-enabled --mail-type TRANSACTIONAL \
               --website-url https://github.com/GroupGalore/stweg-treichlerstrasse --contact-language EN \
               --use-case-description "Private portal of a Swiss condominium owners' association (8 units). Transactional emails only: one-time sign-in codes, account invitations and half-yearly statements to about 15 known recipients. No marketing. Recipients are added manually by the administrator." \
-              && echo "::notice::Produktionszugang SES Frankfurt beantragt." || true
+              && echo "::notice::Produktionszugang SES Frankfurt beantragt." || echo "::warning::Antrag Produktionszugang Frankfurt nicht moeglich"
           fi
           V=$(aws sesv2 get-email-identity --region $R --email-identity "$SENDER" --query VerifiedForSendingStatus --output text)
           if [ "$V" != "True" ]; then
