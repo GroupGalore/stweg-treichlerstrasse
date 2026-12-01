@@ -25,29 +25,46 @@ jobs:
       - run: python -m pytest -q tests
       - run: cfn-lint infra/template.yaml infra/bootstrap.yaml
 
+  config:
+    runs-on: ubuntu-latest
+    outputs:
+      role: ${{ steps.c.outputs.role }}
+      region: ${{ steps.c.outputs.region }}
+      sender: ${{ steps.c.outputs.sender }}
+      admin: ${{ steps.c.outputs.admin }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguration laden (GitHub-Variablen oder infra/deploy.env)
+        id: c
+        env:
+          V_ROLE: ${{ vars.AWS_ROLE_ARN }}
+          V_REGION: ${{ vars.AWS_REGION }}
+          V_SENDER: ${{ vars.SENDER_EMAIL }}
+          V_ADMIN: ${{ vars.ADMIN_EMAIL }}
+        run: |
+          if [ -f infra/deploy.env ]; then set -a; . infra/deploy.env; set +a; fi
+          echo "role=${V_ROLE:-${AWS_ROLE_ARN:-}}" >> "$GITHUB_OUTPUT"
+          echo "region=${V_REGION:-${AWS_REGION:-eu-central-2}}" >> "$GITHUB_OUTPUT"
+          echo "sender=${V_SENDER:-${SENDER_EMAIL:-}}" >> "$GITHUB_OUTPUT"
+          echo "admin=${V_ADMIN:-${ADMIN_EMAIL:-}}" >> "$GITHUB_OUTPUT"
+          [ -n "${V_ROLE:-${AWS_ROLE_ARN:-}}" ] || echo "::notice::Noch keine AWS-Konfiguration - Ausrollen wird uebersprungen."
+
   deploy:
-    needs: test
-    # Wird erst ausgefuehrt, wenn die GitHub-Variablen aus der Anleitung (Schritt 5) gesetzt sind.
-    if: vars.AWS_ROLE_ARN != ''
+    needs: [test, config]
+    # Laeuft erst, wenn die AWS-Konfiguration vorhanden ist.
+    if: needs.config.outputs.role != ''
     runs-on: ubuntu-latest
     env:
       STACK: stweg-treichlerstrasse
+      REGION: ${{ needs.config.outputs.region }}
+      SENDER: ${{ needs.config.outputs.sender }}
+      ADMIN: ${{ needs.config.outputs.admin }}
     steps:
       - uses: actions/checkout@v4
-      - name: Variablen pruefen
-        run: |
-          for v in AWS_ROLE_ARN AWS_REGION SENDER_EMAIL ADMIN_EMAIL; do
-            if [ -z "${!v}" ]; then echo "::error::GitHub-Variable $v fehlt (Settings > Secrets and variables > Actions > Variables)"; exit 1; fi
-          done
-        env:
-          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-          AWS_REGION: ${{ vars.AWS_REGION }}
-          SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
-          ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ needs.config.outputs.role }}
+          aws-region: ${{ needs.config.outputs.region }}
       - uses: aws-actions/setup-sam@v2
         with: {use-installer: true}
       - name: Infrastruktur ausrollen
@@ -55,11 +72,11 @@ jobs:
           sam build --template-file infra/template.yaml
           sam deploy --stack-name "$STACK" --resolve-s3 --capabilities CAPABILITY_IAM \
             --no-confirm-changeset --no-fail-on-empty-changeset \
-            --parameter-overrides SenderEmail="${{ vars.SENDER_EMAIL }}" AdminEmail="${{ vars.ADMIN_EMAIL }}"
+            --parameter-overrides SenderEmail="$SENDER" AdminEmail="$ADMIN"
       - name: Website ausrollen
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
-          printf "window.APP_CONFIG={region:'%s',clientId:'%s',apiUrl:'%s'};\n" "${{ vars.AWS_REGION }}" "$(out UserPoolClientId)" "$(out ApiUrl)" > web/config.js
+          printf "window.APP_CONFIG={region:'%s',clientId:'%s',apiUrl:'%s'};\n" "$REGION" "$(out UserPoolClientId)" "$(out ApiUrl)" > web/config.js
           aws s3 sync web/ "s3://$(out SiteBucket)/" --delete --cache-control "no-cache"
           aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/*" > /dev/null
           echo "### Portal: $(out SiteUrl)" >> "$GITHUB_STEP_SUMMARY"

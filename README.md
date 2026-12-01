@@ -30,7 +30,20 @@ Region: **Europa (Zürich), `eu-central-2`**. Alle Daten bleiben in der Schweiz
 
 ---
 
-## Einrichtung (einmalig, ca. 45 Minuten plus Wartezeit bei AWS)
+## Einrichtung: schnellster Weg (CloudShell-Skript)
+
+1. In der AWS Console ins **STWEG-Konto** wechseln, Region **Europa (Frankfurt)** wählen
+   (Zürich ist erst nach Schritt 2 sichtbar) und oben das Symbol **CloudShell** öffnen.
+2. In CloudShell **Aktionen → Datei hochladen** → `tools/aws-einrichtung.sh`, dann
+   `bash aws-einrichtung.sh` eingeben. Das Skript fragt nach den zwei E-Mail-Adressen, aktiviert
+   die Region Zürich, legt die Grundeinrichtung an und beantragt den Mailversand.
+3. Die vier Zeilen am Schluss in `infra/deploy.env` eintragen (oder Claude schicken) und auf
+   `main` pushen – das Portal wird dann automatisch ausgerollt.
+4. Bestätigungslink im Mail von AWS anklicken.
+
+Die Schritte unten beschreiben dasselbe von Hand.
+
+## Einrichtung von Hand (einmalig, ca. 45 Minuten plus Wartezeit bei AWS)
 
 ### 1. Region Zürich aktivieren
 Zürich muss pro Konto eingeschaltet werden.
@@ -66,6 +79,9 @@ Die Prüfung dauert meist 1–2 Tage. Bis dahin: unter **SES → Identitäten �
 die eigene Adresse (falls nicht gleich `SenderEmail`) bestätigen, dann kann man sich schon testen.
 
 ### 5. GitHub verbinden und ausrollen
+Statt der Variablen unten kann man die vier Werte auch in die Datei `infra/deploy.env` schreiben
+(`AWS_ROLE_ARN=…` usw., eine Zeile pro Wert) und auf `main` pushen.
+
 1. Repository auf GitHub → **Settings → Secrets and variables → Actions → Reiter Variables**
    → **New repository variable**, vier Mal:
 
