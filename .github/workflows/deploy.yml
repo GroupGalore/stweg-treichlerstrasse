@@ -94,6 +94,23 @@ jobs:
             echo "::error::$SENDER ist in der Region Frankfurt noch nicht bestaetigt. Link im Mail von AWS anklicken und danach erneut ausrollen."
             exit 1
           fi
+      - name: Domain-Signatur (DKIM) fuer die Absender-Domain
+        run: |
+          DOMAIN="${SENDER#*@}"
+          {
+          echo "### DNS-Eintraege fuer $DOMAIN (DKIM, damit Mails die DMARC-Pruefung bestehen)"
+          echo "| Typ | Name | Wert | Region | Status |"; echo "|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for R in eu-central-1 "$REGION"; do
+            aws sesv2 get-email-identity --region $R --email-identity "$DOMAIN" >/dev/null 2>&1 \
+              || aws sesv2 create-email-identity --region $R --email-identity "$DOMAIN" >/dev/null
+            J=$(aws sesv2 get-email-identity --region $R --email-identity "$DOMAIN")
+            ST=$(echo "$J" | jq -r '.DkimAttributes.Status')
+            for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do
+              echo "| CNAME | ${T}._domainkey.${DOMAIN} | ${T}.dkim.amazonses.com | $R | $ST |" >> "$GITHUB_STEP_SUMMARY"
+              echo "DKIM $R $ST: ${T}._domainkey.${DOMAIN} CNAME ${T}.dkim.amazonses.com"
+            done
+          done
       - name: Fehlgeschlagenen Erstversuch aufraeumen
         run: |
           ST=$(aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].StackStatus" --output text 2>/dev/null || echo NONE)
