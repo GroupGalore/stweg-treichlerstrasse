@@ -106,9 +106,10 @@ jobs:
               || aws sesv2 create-email-identity --region $R --email-identity "$DOMAIN" >/dev/null
             J=$(aws sesv2 get-email-identity --region $R --email-identity "$DOMAIN")
             ST=$(echo "$J" | jq -r '.DkimAttributes.Status')
+            ZONE=$(echo "$J" | jq -r '.DkimAttributes.SigningHostedZone // "dkim.amazonses.com"')
             for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do
-              echo "| CNAME | ${T}._domainkey.${DOMAIN} | ${T}.dkim.amazonses.com | $R | $ST |" >> "$GITHUB_STEP_SUMMARY"
-              echo "DKIM $R $ST: ${T}._domainkey.${DOMAIN} CNAME ${T}.dkim.amazonses.com"
+              echo "| CNAME | ${T}._domainkey.${DOMAIN} | ${T}.${ZONE} | $R | $ST |" >> "$GITHUB_STEP_SUMMARY"
+              echo "DKIM $R $ST: ${T}._domainkey.${DOMAIN} CNAME ${T}.${ZONE}"
             done
           done
       - name: Fehlgeschlagenen Erstversuch aufraeumen

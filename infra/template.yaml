@@ -217,6 +217,7 @@ Resources:
           DATA_BUCKET: !Ref DataBucket
           USER_POOL_ID: !Ref UserPool
           SENDER: !Ref SenderEmail
+          SES_REGION: !Ref CognitoSesRegion  # Versand ueber Frankfurt (Domain-Signatur dort bestaetigt)
           SITE_URL: !Sub "https://${Distribution.DomainName}"
       Policies:
         - S3CrudPolicy: {BucketName: !Ref DataBucket}

@@ -60,7 +60,7 @@ def s3():
 
 def ses():
     global _ses
-    _ses = _ses or boto3.client("sesv2")
+    _ses = _ses or boto3.client("sesv2", region_name=os.environ.get("SES_REGION") or None)
     return _ses
 
 
