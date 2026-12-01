@@ -9,6 +9,10 @@ Parameters:
     Type: String
     Default: GroupGalore/stweg-treichlerstrasse
     Description: GitHub-Repository (Organisation/Name), das ausrollen darf
+  GitHubRepoWithIds:
+    Type: String
+    Default: GroupGalore@314179779/stweg-treichlerstrasse@1479065173
+    Description: Dasselbe Repository im neuen GitHub-Format mit Organisations- und Repository-Nummer
   SenderEmail:
     Type: String
     Description: Absender fuer Anmelde-Codes, Einladungen und Abrechnungen (z. B. verwaltung@...)
@@ -45,7 +49,9 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub:
+                  - !Sub repo:${GitHubRepo}:ref:refs/heads/main
+                  - !Sub repo:${GitHubRepoWithIds}:ref:refs/heads/main
       # Eigenes Konto nur fuer die STWEG: Die Rolle darf hier alles ausrollen,
       # kann aber nur von Branch main dieses einen Repositorys verwendet werden.
       ManagedPolicyArns:
