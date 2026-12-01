@@ -33,7 +33,8 @@ POOL = os.environ.get("USER_POOL_ID", "")
 SENDER = os.environ.get("SENDER", "")
 SITE_URL = os.environ.get("SITE_URL", "")
 ROLES = ("verwaltung", "eigentuemer", "mieter")
-PER_RE = re.compile(r"^[IVX]+-\d{4}$")
+PER = r"(?:[IVX]+-)?\d{4}"  # Halbjahr (I-2026) oder ganzes Jahr (2023)
+PER_RE = re.compile(rf"^{PER}$")
 OWNER_RE = re.compile(r"^E\d{1,3}$")
 EMAIL_RE = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 
@@ -316,17 +317,17 @@ def list_users():
 
 # ------------------------------------------------------------------ upload
 def upload_key(name):
-    m = re.match(r"^period-([IVX]+-\d{4})\.json$", name)
+    m = re.match(rf"^period-({PER})\.json$", name)
     if m:
         return f"data/periods/{m.group(1)}.json", "application/json"
-    m = re.match(r"^payments-([IVX]+-\d{4})\.json$", name)
+    m = re.match(rf"^payments-({PER})\.json$", name)
     if m:
         return f"data/payments/{m.group(1)}.json", "application/json"
     if name == "mieter.json":
         return "data/mieter.json", "application/json"
     if name == "contacts.json":
         return "data/contacts.json", "application/json"
-    m = re.match(r"^rg-([IVX]+-\d{4})-(E\d{1,3})\.pdf$", name)
+    m = re.match(rf"^rg-({PER})-(E\d{{1,3}})\.pdf$", name)
     if m:
         return f"pdf/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
     raise HttpError(400, f"Dateiname nicht erkannt: {name}")
@@ -400,6 +401,10 @@ def route(method, path, event):
         cur["updated"] = date.today().isoformat()
         put_json("data/mieter.json", cur)
         return cur
+
+    if method == "POST" and path in ("/api/admin/preview", "/api/admin/send") and \
+            period(b.get("per")).get("status") == "archiv":
+        raise HttpError(400, "Archivperiode: kein Versand. Das PDF kann im Portal geladen werden.")
 
     if method == "POST" and path == "/api/admin/preview":
         p = period(b.get("per"))

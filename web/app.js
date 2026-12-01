@@ -121,21 +121,21 @@ window.addEventListener('hashchange', () => { if (S.me) show(location.hash.slice
 /* ---------------- Abrechnungen ---------------- */
 function renderTabs() {
   const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1));
-  $('tabs').innerHTML = keys.map(k => `<button type="button" data-p="${esc(k)}" aria-pressed="${k === S.per}">${esc(k)}${S.periods[k].status === 'vorläufig' ? ' · vorläufig' : ''}</button>`).join('');
+  $('tabs').innerHTML = keys.map(k => `<button type="button" data-p="${esc(k)}" aria-pressed="${k === S.per}">${esc(k)}${S.periods[k].status === 'vorläufig' ? ' · vorläufig' : S.periods[k].status === 'archiv' ? ' · Archiv' : ''}</button>`).join('');
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? cur().owners[0]?.id : S.me.owner; renderAll(); if (S.view === 'verwaltung') renderAdmin(); });
 function renderHead() {
-  const p = cur(), t = p.totals, prov = p.status === 'vorläufig';
+  const p = cur(), t = p.totals, prov = p.status === 'vorläufig', arch = p.status === 'archiv';
   $('title').textContent = `${p.per}: ${chf(t.total)} ${prov ? 'werden voraussichtlich' : 'wurden'} nach Wertquote verteilt`;
-  $('sub').innerHTML = `Periode ${esc(p.perText)} <span class="pill${prov ? ' prov' : ''}">${prov ? 'Vorläufig · Stand ' + esc(dmy(p.stand)) : 'Definitiv abgerechnet'}</span>`;
+  $('sub').innerHTML = `Periode ${esc(p.perText)} <span class="pill${prov ? ' prov' : ''}">${prov ? 'Vorläufig · Stand ' + esc(dmy(p.stand)) : arch ? 'Archiv · übernommen aus der damaligen Excel-Abrechnung' : 'Definitiv abgerechnet'}</span>`;
   $('bigLabel').textContent = prov ? `Hochrechnung, davon ${chf(t.totalErw)} noch erwartet` : 'Total der Periode';
   const rows = [['Ausgaben', t.ausg], ['+ Einlage Erneuerungsfonds', t.ef], ['− Aufwandsminderungen', -t.mind]];
   $('figs').innerHTML = rows.map(r => `<div class="fig-row"><span>${r[0]}</span><span>${chf(r[1])}</span></div>`).join('') +
     `<div class="fig-row tot"><span>Nach Wertquote verteilt</span><span>${chf(t.total)}</span></div>` +
     `<div class="fig-row sub"><span>Direkt einzelnen Wohnungen belastet</span><span>${chf(t.direkt)}</span></div>` +
-    `<div class="fig-row sub"><span>Fernwärme (via Techem, nicht verteilt)</span><span>${chf((t.infoIst || 0) + (t.infoErw || 0))}</span></div>` +
-    `<div class="fig-row"><span>Betriebskonto per ${esc(dmy(p.bank.bkDatum))}</span><span>${chf(p.bank.bk)}</span></div>` +
-    `<div class="fig-row"><span>Erneuerungsfonds per ${esc(dmy(p.bank.efDatum))}</span><span>${chf(p.bank.ef)}</span></div>`;
+    (arch && !t.infoIst ? '' : `<div class="fig-row sub"><span>${arch ? 'Heizkosten (separat abgerechnet, nicht verteilt)' : 'Fernwärme (via Techem, nicht verteilt)'}</span><span>${chf((t.infoIst || 0) + (t.infoErw || 0))}</span></div>`) +
+    (p.bank ? `<div class="fig-row"><span>Betriebskonto per ${esc(dmy(p.bank.bkDatum))}</span><span>${chf(p.bank.bk)}</span></div>` +
+    `<div class="fig-row"><span>Erneuerungsfonds per ${esc(dmy(p.bank.efDatum))}</span><span>${chf(p.bank.ef)}</span></div>` : '');
 }
 const houseSvg = $('house');
 function drawHouse() {
@@ -177,20 +177,21 @@ function renderLetter() {
   let rows = `<tr class="hd"><td>Wohneinheit</td><td class="num">Wertquote</td><td class="num">Anteil</td></tr>`;
   rows += L.units.map(u => `<tr><td>${esc(u.lang)}</td><td class="num">${pct(u.wq)}</td><td class="num">${chf(u.anteil)}</td></tr>`).join('');
   rows += L.direkt.map(d => `<tr><td colspan="2">${esc(d.besch)}</td><td class="num">${chf(d.betrag)}</td></tr>`).join('');
-  rows += L.akonto.map(a => `<tr><td colspan="2">./. Akonto Hauswartung ${esc(a.kurz)} (${esc(a.monate)} × ${chf(a.mt)}, vom ${esc(p.akVorDatum)})</td><td class="num">${chf(a.betrag)}</td></tr>`).join('');
+  rows += L.akonto.map(a => `<tr><td colspan="2">${a.text ? esc(a.text) : `./. Akonto Hauswartung ${esc(a.kurz)} (${esc(a.monate)} × ${chf(a.mt)}, vom ${esc(p.akVorDatum)})`}</td><td class="num">${chf(a.betrag)}</td></tr>`).join('');
   rows += `<tr class="sum"><td colspan="2">Total</td><td class="num">${chf(o.total)}</td></tr>`;
   if (Math.abs(rund) >= .005) rows += `<tr><td colspan="2">Rundung</td><td class="num">${chf(rund)}</td></tr>`;
-  rows += `<tr class="pay"><td colspan="2">${prov ? 'Hochrechnung' : 'Zu bezahlen'}</td><td class="num">${chf(o.betrag)}</td></tr>`;
+  rows += `<tr class="pay"><td colspan="2">${prov ? 'Hochrechnung' : p.status === 'archiv' ? 'In Rechnung gestellt' : 'Zu bezahlen'}</td><td class="num">${chf(o.betrag)}</td></tr>`;
   $('letter').innerHTML = `<div class="addr">${esc(o.adr1)}<br>${esc(o.strasse)}<br>${esc(o.ort)}</div>` +
     `<h3>${prov ? 'Provisorische Berechnung, keine Rechnung' : 'Rechnung'}: Ausgaben und Erneuerungsfonds ${esc(p.per)}</h3>` +
     `<p class="note" style="margin:4px 0 14px">Periode ${esc(p.perText)} · ${esc(p.liegenschaft)}</p><table>${rows}</table>` +
-    `<div class="foot">${esc(p.iban)}, ${esc(p.bankName)} · Zahlungszweck: Ausgaben/EF ${esc(p.per)} ${esc(o.kurz)}<br>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): ${chf(o.stabz)}</div>`;
+    (o.hinweis && isAdmin() ? `<p class="note" style="margin-top:12px"><b>Hinweis (nur für die Verwaltung sichtbar):</b> ${esc(o.hinweis)}</p>` : '') +
+    `<div class="foot">${p.status === 'archiv' ? `Rechnung vom ${esc(dmy(p.reDatum))}` : `${esc(p.iban)}, ${esc(p.bankName)} · Zahlungszweck: Ausgaben/EF ${esc(p.per)} ${esc(o.kurz)}`}${o.stabz != null ? `<br>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): ${chf(o.stabz)}` : ''}</div>`;
   $('akonto').innerHTML = o.akontoNeu.length ? `<h3>Akontozahlungen ${esc(p.akNeuText)}</h3><div class="scroll"><table class="data"><thead><tr><th>Wohnung</th><th class="num">Hauswartung</th><th class="num">Heizung</th><th class="num">Total</th></tr></thead><tbody>` +
     o.akontoNeu.map(a => `<tr><td>${esc(a.kurz)}</td><td class="num">${esc(a.monate)} × ${chf(a.hw)}</td><td class="num">${a.hz ? `${esc(a.monate)} × ${chf(a.hz)}` : 'via Techem'}</td><td class="num">${chf(a.total)}</td></tr>` +
       (a.ausgl ? `<tr><td colspan="3">${esc(a.ausglTxt || 'Ausgleich')}</td><td class="num">${chf(a.ausgl)}</td></tr>` : '')).join('') + `</tbody></table></div>` : '';
   $('stmtTitle').textContent = isAdmin() ? `Abrechnung ${o.kurz}` : 'Ihre Abrechnung';
   const hasPdf = (p.pdfs || []).includes(o.id);
-  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? '' : 'PDF folgt mit der definitiven Abrechnung.';
+  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : '') : 'PDF folgt mit der definitiven Abrechnung.';
 }
 $('pdfBtn').addEventListener('click', async () => {
   try { const j = await api(`/api/pdf?per=${encodeURIComponent(S.per)}&owner=${encodeURIComponent(S.owner)}`); location.href = j.url; }
@@ -214,7 +215,7 @@ function renderDist() {
   $('dist').innerHTML = `<thead><tr><th>Eigentümer</th><th class="num">Wertquote</th><th class="num">Anteil</th><th class="num">Direkt</th><th class="num">./. Akonto</th><th class="num">${p.status === 'vorläufig' ? 'Hochrechnung' : 'Betrag'}</th></tr></thead><tbody>` +
     p.owners.map(o => `<tr class="${o.id === S.owner ? 'sel' : ''}"><td>${esc(o.kurz)}</td><td class="num">${pct(o.wq)}</td><td class="num">${chf(o.anteil)}</td><td class="num">${chf(o.direkt)}</td><td class="num">${chf(-o.akontoGut)}</td><td class="num"><b>${chf(o.betrag)}</b></td></tr>`).join('') +
     `</tbody><tfoot><tr><td>Total</td><td class="num">${pct(f('wq'))}</td><td class="num">${chf(f('anteil'))}</td><td class="num">${chf(f('direkt'))}</td><td class="num">${chf(-f('akontoGut'))}</td><td class="num">${chf(f('betrag'))}</td></tr></tfoot>`;
-  $('distNote').textContent = `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).`;
+  $('distNote').textContent = p.totals.stabz != null ? `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).` : p.status === 'archiv' ? 'Beträge wie damals in Rechnung gestellt.' : '';
   $('bookSum').textContent = `Alle Belege der Periode (${p.buchungen.length})`;
   $('book').innerHTML = `<thead><tr><th>Datum</th><th>Kreditor</th><th>Beschreibung</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>` +
     p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
@@ -248,19 +249,21 @@ function say(t, err) { $('sendMsg').textContent = t; $('sendMsg').className = 'm
 function lastSent(id) { const l = (S.admin?.sendlog || []).filter(x => x.owner === id && x.per === S.per).sort((a, b) => (a.at < b.at ? 1 : -1))[0]; return l ? l.at : null; }
 function renderAdmin() {
   if (!S.admin || !cur()) return;
-  const p = cur(), pay = S.admin.payments[S.per] || {rg: {}}, C = S.admin.contacts;
-  $('admPer').textContent = `Periode ${p.per}${p.status === 'vorläufig' ? ' (vorläufig: Mails gehen als provisorische Berechnung raus)' : ''}`;
+  const p = cur(), pay = S.admin.payments[S.per] || {rg: {}}, C = S.admin.contacts, arch = p.status === 'archiv';
+  $('admPer').textContent = `Periode ${p.per}${p.status === 'vorläufig' ? ' (vorläufig: Mails gehen als provisorische Berechnung raus)' : arch ? ' (Archiv: kein Versand, Adressen gelten für alle Perioden)' : ''}`;
+  $('allBtn').hidden = arch; $('testBtn').hidden = arch;
   $('allBtn').textContent = `Alle senden (${p.owners.filter(o => C[o.id]?.email).length})`;
   $('adm').innerHTML = `<thead><tr><th>Eigentümer</th><th>E-Mail</th><th>Anrede im Mail</th><th class="num">Betrag</th><th>Zahlung</th><th>Versand</th><th></th></tr></thead><tbody>` +
     p.owners.map(o => { const c = C[o.id] || {}, r = pay.rg?.[o.id], diff = r ? o.betrag - r.betrag : null, ls = lastSent(o.id);
-      const st = p.status === 'vorläufig' ? '<span class="note">–</span>' : !r ? '<span class="state open">offen</span>' : Math.abs(diff) <= .5 ? `<span class="state ok">bezahlt ${esc(dmy(r.datum))}</span>` : `<span class="state bad">${diff > 0 ? 'Teilzahlung' : 'Überzahlung'} ${esc(chf(r.betrag))}</span>`;
+      const st = p.status !== 'definitiv' ? '<span class="note">–</span>' : !r ? '<span class="state open">offen</span>' : Math.abs(diff) <= .5 ? `<span class="state ok">bezahlt ${esc(dmy(r.datum))}</span>` : `<span class="state bad">${diff > 0 ? 'Teilzahlung' : 'Überzahlung'} ${esc(chf(r.betrag))}</span>`;
       return `<tr><td>${esc(o.kurz)}${(p.pdfs || []).includes(o.id) ? '<br><span class="note">mit PDF</span>' : ''}</td><td><input type="email" multiple id="em-${esc(o.id)}" value="${esc(c.email || '')}" placeholder="name@beispiel.ch, zweite@…" autocomplete="off"></td>` +
         `<td><input type="text" id="an-${esc(o.id)}" value="${esc(c.anrede || '')}" placeholder="Guten Tag ${esc(o.adr1)}"></td><td class="num">${chf(o.betrag)}</td><td>${st}</td>` +
         `<td>${ls ? `<span class="state ok">gesendet ${esc(dmy(ls))}</span>` : '<span class="note">noch nicht</span>'}</td>` +
-        `<td><div class="tools"><button class="btn" data-save="${esc(o.id)}">Speichern</button><button class="btn" data-prev="${esc(o.id)}">Vorschau</button><button class="btn primary" data-send="${esc(o.id)}"${c.email ? '' : ' disabled'}>Senden</button></div></td></tr>`; }).join('') + '</tbody>';
-  const owners = p.owners.map(o => `<option value="${esc(o.id)}">${esc(o.kurz)}</option>`).join('');
+        `<td><div class="tools"><button class="btn" data-save="${esc(o.id)}">Speichern</button>${arch ? '' : `<button class="btn" data-prev="${esc(o.id)}">Vorschau</button><button class="btn primary" data-send="${esc(o.id)}"${c.email ? '' : ' disabled'}>Senden</button>`}</div></td></tr>`; }).join('') + '</tbody>';
+  const lp = S.periods[Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1)).pop()] || p;
+  const owners = lp.owners.map(o => `<option value="${esc(o.id)}">${esc(o.kurz)}</option>`).join('');
   if ($('uOwner').innerHTML !== owners) $('uOwner').innerHTML = owners;
-  $('uUnit').innerHTML = p.einheiten.map(u => `<option value="${esc(u.nr)}">${esc(u.kurz)} (${esc(u.mieter || '')})</option>`).join('');
+  $('uUnit').innerHTML = lp.einheiten.map(u => `<option value="${esc(u.nr)}">${esc(u.kurz)} (${esc(u.mieter || '')})</option>`).join('');
 }
 function askConfirm(box, text, go) {
   $(box).innerHTML = `<div class="confirm"><p style="margin-top:0">${esc(text)}</p><div class="tools"><button class="btn warn" data-yes>Ja</button><button class="btn" data-no>Abbrechen</button></div></div>`;

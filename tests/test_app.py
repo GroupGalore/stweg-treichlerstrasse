@@ -116,3 +116,17 @@ def test_users_and_upload(env):
     assert call(app, "POST", "/api/admin/upload-url", ["verwaltung"], body={"name": "../x.json"})[0] == 400
     s, b = call(app, "DELETE", "/api/admin/users", ["verwaltung"], body={"email": "anna@example.ch"})
     assert b["users"] == []
+
+
+def test_archive_year_periods(env):
+    app, sent = env
+    arch = dict(SAMPLE, per="2023", von="2023-01-01", status="archiv")
+    app.put_json("data/periods/2023.json", arch)
+    up = lambda n: call(app, "POST", "/api/admin/upload-url", ["verwaltung"], body={"name": n})[1].get("key")
+    assert up("period-2023.json") == "data/periods/2023.json"
+    assert up("rg-2023-E9.pdf") == "pdf/2023/E9.pdf"
+    pers = [d["per"] for d in call(app, "GET", "/api/periods", ["verwaltung"])[1]["periods"]]
+    assert "2023" in pers and "II-2026" in pers
+    s, b = call(app, "POST", "/api/admin/send", ["verwaltung"], body={"per": "2023", "owners": ["E1"]})
+    assert s == 400 and not sent
+    assert call(app, "POST", "/api/admin/preview", ["verwaltung"], body={"per": "2023", "owner": "E1"})[0] == 400
