@@ -239,13 +239,33 @@ Resources:
                 - cognito-idp:ListUsers
                 - cognito-idp:ListUsersInGroup
               Resource: !GetAtt UserPool.Arn
+      # Bewusst keine Route fuer OPTIONS: So beantwortet API Gateway die CORS-Vorabanfragen
+      # des Browsers selbst, ohne Anmeldung.
       Events:
-        Api:
+        ApiGet:
           Type: HttpApi
           Properties:
             ApiId: !Ref Api
             Path: /api/{proxy+}
-            Method: ANY
+            Method: GET
+        ApiPost:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /api/{proxy+}
+            Method: POST
+        ApiPut:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /api/{proxy+}
+            Method: PUT
+        ApiDelete:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /api/{proxy+}
+            Method: DELETE
 
   # Legt beim ersten Ausrollen den Zugang der Verwaltung an.
   AdminUser:
