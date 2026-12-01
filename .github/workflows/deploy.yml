@@ -1,0 +1,65 @@
+name: Ausrollen
+
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", "backend/**", "web/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "moto[s3,cognitoidp]" pytest boto3 cfn-lint
+      - run: python -m pytest -q tests
+      - run: cfn-lint infra/template.yaml infra/bootstrap.yaml
+
+  deploy:
+    needs: test
+    # Wird erst ausgefuehrt, wenn die GitHub-Variablen aus der Anleitung (Schritt 5) gesetzt sind.
+    if: vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    env:
+      STACK: stweg-treichlerstrasse
+    steps:
+      - uses: actions/checkout@v4
+      - name: Variablen pruefen
+        run: |
+          for v in AWS_ROLE_ARN AWS_REGION SENDER_EMAIL ADMIN_EMAIL; do
+            if [ -z "${!v}" ]; then echo "::error::GitHub-Variable $v fehlt (Settings > Secrets and variables > Actions > Variables)"; exit 1; fi
+          done
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          SENDER_EMAIL: ${{ vars.SENDER_EMAIL }}
+          ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/setup-sam@v2
+        with: {use-installer: true}
+      - name: Infrastruktur ausrollen
+        run: |
+          sam build --template-file infra/template.yaml
+          sam deploy --stack-name "$STACK" --resolve-s3 --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset --no-fail-on-empty-changeset \
+            --parameter-overrides SenderEmail="${{ vars.SENDER_EMAIL }}" AdminEmail="${{ vars.ADMIN_EMAIL }}"
+      - name: Website ausrollen
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          printf "window.APP_CONFIG={region:'%s',clientId:'%s',apiUrl:'%s'};\n" "${{ vars.AWS_REGION }}" "$(out UserPoolClientId)" "$(out ApiUrl)" > web/config.js
+          aws s3 sync web/ "s3://$(out SiteBucket)/" --delete --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/*" > /dev/null
+          echo "### Portal: $(out SiteUrl)" >> "$GITHUB_STEP_SUMMARY"

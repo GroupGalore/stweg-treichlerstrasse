@@ -1,0 +1,375 @@
+/* Portal STWEG Treichlerstrasse 2 – Anmeldung per E-Mail-Code (Cognito), Daten über die eigene API. */
+{
+const CFG = window.APP_CONFIG || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf = new Intl.NumberFormat('de-CH', {minimumFractionDigits:2, maximumFractionDigits:2});
+const chf = v => 'CHF ' + nf.format(+v || 0);
+const pct = v => (100 * (+v || 0)).toLocaleString('de-CH', {minimumFractionDigits:1, maximumFractionDigits:1}) + ' %';
+const dmy = s => { if (!s) return ''; const [y, m, d] = String(s).slice(0, 10).split('-'); return `${d}.${m}.${y}`; };
+const surname = k => { const [a, b] = String(k || '').split(','); return b ? `${a} ${b.trim()[0]}.` : a; };
+const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+
+const S = { me: null, periods: {}, per: null, owner: null, view: null, mieter: {}, admin: null, busy: false, idToken: null, exp: 0 };
+const cur = () => S.periods[S.per];
+const ownerOf = id => cur()?.owners.find(o => o.id === id);
+const isAdmin = () => S.me?.roles.includes('verwaltung');
+const isOwner = () => S.me?.roles.includes('eigentuemer');
+
+/* ---------------- Anmeldung (Cognito, passwortlos per E-Mail-Code) ---------------- */
+async function cognito(target, body) {
+  const r = await fetch(`https://cognito-idp.${CFG.region}.amazonaws.com/`, {
+    method: 'POST', headers: {'content-type': 'application/x-amz-json-1.1', 'x-amz-target': 'AWSCognitoIdentityProviderService.' + target},
+    body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw {code: (j.__type || '').split('#').pop(), message: j.message || ''};
+  return j;
+}
+function setTokens(res) {
+  S.idToken = res.IdToken;
+  S.exp = Date.now() + (res.ExpiresIn || 3600) * 1000 - 60000;
+  if (res.RefreshToken) store.set('stweg.rt', res.RefreshToken);
+}
+async function refresh() {
+  const rt = store.get('stweg.rt');
+  if (!rt) return false;
+  try { const j = await cognito('InitiateAuth', {AuthFlow: 'REFRESH_TOKEN_AUTH', ClientId: CFG.clientId, AuthParameters: {REFRESH_TOKEN: rt}});
+        setTokens(j.AuthenticationResult); return true; }
+  catch (e) { store.set('stweg.rt', null); return false; }
+}
+let loginSession = null, loginEmail = '';
+function loginMsg(t, err) { $('loginMsg').textContent = t; $('loginMsg').className = 'msg' + (err ? ' err' : ''); }
+$('loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (S.busy) return; S.busy = true; $('loginBtn').disabled = true;
+  try {
+    if (!loginSession) {
+      loginEmail = $('email').value.trim().toLowerCase();
+      const j = await cognito('InitiateAuth', {AuthFlow: 'USER_AUTH', ClientId: CFG.clientId, AuthParameters: {USERNAME: loginEmail, PREFERRED_CHALLENGE: 'EMAIL_OTP'}});
+      if (j.ChallengeName !== 'EMAIL_OTP') throw {code: 'challenge', message: j.ChallengeName};
+      loginSession = j.Session;
+      $('codeRow').hidden = false; $('restart').hidden = false; $('email').readOnly = true;
+      $('loginBtn').textContent = 'Anmelden'; $('code').focus();
+      loginMsg(`Falls für ${loginEmail} ein Zugang besteht, ist ein Code unterwegs. Bitte auch im Spam-Ordner nachsehen.`);
+    } else {
+      const j = await cognito('RespondToAuthChallenge', {ChallengeName: 'EMAIL_OTP', ClientId: CFG.clientId, Session: loginSession,
+        ChallengeResponses: {USERNAME: loginEmail, EMAIL_OTP_CODE: $('code').value.trim()}});
+      if (!j.AuthenticationResult) { loginSession = j.Session || loginSession; throw {code: 'CodeMismatchException'}; }
+      setTokens(j.AuthenticationResult); loginSession = null; $('login').hidden = true; await start();
+    }
+  } catch (e) {
+    const c = e.code;
+    loginMsg(c === 'CodeMismatchException' ? 'Der Code stimmt nicht. Bitte nochmals eingeben.'
+      : c === 'ExpiredCodeException' || c === 'NotAuthorizedException' ? 'Der Code ist abgelaufen. Bitte einen neuen anfordern.'
+      : c === 'UserNotFoundException' ? 'Für diese Adresse besteht kein Zugang. Bitte bei der Verwaltung melden.'
+      : c === 'TooManyRequestsException' || c === 'LimitExceededException' ? 'Zu viele Versuche. Bitte in einigen Minuten erneut versuchen.'
+      : 'Anmeldung nicht möglich. Bitte später erneut versuchen.', true);
+    if (c === 'ExpiredCodeException' || c === 'NotAuthorizedException') resetLogin(false);
+  }
+  S.busy = false; $('loginBtn').disabled = false;
+});
+function resetLogin(clearMsg = true) {
+  loginSession = null; $('codeRow').hidden = true; $('restart').hidden = true; $('email').readOnly = false; $('code').value = '';
+  $('loginBtn').textContent = 'Code anfordern'; if (clearMsg) loginMsg('');
+}
+$('restart').addEventListener('click', () => resetLogin());
+$('logout').addEventListener('click', async () => {
+  const rt = store.get('stweg.rt');
+  if (rt) cognito('RevokeToken', {ClientId: CFG.clientId, Token: rt}).catch(() => {});
+  store.set('stweg.rt', null); location.hash = ''; location.reload();
+});
+
+async function api(path, opts = {}) {
+  if (!S.idToken || Date.now() > S.exp) { if (!(await refresh())) { showLogin(); throw {status: 401}; } }
+  const r = await fetch(CFG.apiUrl + path, {method: opts.method || 'GET', headers: {authorization: 'Bearer ' + S.idToken, 'content-type': 'application/json'},
+    body: opts.body ? JSON.stringify(opts.body) : undefined});
+  if (r.status === 401) { store.set('stweg.rt', null); showLogin(); throw {status: 401}; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw {status: r.status, message: j.error || 'Fehler ' + r.status};
+  return j;
+}
+
+/* ---------------- Navigation ---------------- */
+const VIEWS = {abrechnung: 'vAbr', haus: 'vHaus', verwaltung: 'vAdm'};
+function allowedViews() {
+  const v = [];
+  if (isAdmin() || isOwner()) v.push(['abrechnung', 'Abrechnungen']);
+  v.push(['haus', 'Haus-Infos']);
+  if (isAdmin()) v.push(['verwaltung', 'Verwaltung']);
+  return v;
+}
+function renderNav() {
+  const v = allowedViews();
+  $('nav').hidden = v.length < 2;
+  $('nav').innerHTML = v.map(([k, t]) => `<button type="button" data-v="${k}" aria-pressed="${k === S.view}">${t}</button>`).join('');
+}
+function show(view) {
+  const ok = allowedViews().map(x => x[0]);
+  S.view = ok.includes(view) ? view : ok[0];
+  if (location.hash.slice(1) !== S.view) history.replaceState(null, '', '#' + S.view);
+  for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== S.view;
+  const withPeriods = S.view !== 'haus' && Object.keys(S.periods).length;
+  $('lead').hidden = !withPeriods; $('tabs').hidden = !withPeriods;
+  renderNav();
+  if (S.view === 'haus') renderHaus();
+  else if (cur()) renderAll();
+  if (S.view === 'verwaltung') loadAdmin();
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.v); });
+window.addEventListener('hashchange', () => { if (S.me) show(location.hash.slice(1)); });
+
+/* ---------------- Abrechnungen ---------------- */
+function renderTabs() {
+  const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1));
+  $('tabs').innerHTML = keys.map(k => `<button type="button" data-p="${esc(k)}" aria-pressed="${k === S.per}">${esc(k)}${S.periods[k].status === 'vorläufig' ? ' · vorläufig' : ''}</button>`).join('');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? cur().owners[0]?.id : S.me.owner; renderAll(); if (S.view === 'verwaltung') renderAdmin(); });
+function renderHead() {
+  const p = cur(), t = p.totals, prov = p.status === 'vorläufig';
+  $('title').textContent = `${p.per}: ${chf(t.total)} ${prov ? 'werden voraussichtlich' : 'wurden'} nach Wertquote verteilt`;
+  $('sub').innerHTML = `Periode ${esc(p.perText)} <span class="pill${prov ? ' prov' : ''}">${prov ? 'Vorläufig · Stand ' + esc(dmy(p.stand)) : 'Definitiv abgerechnet'}</span>`;
+  $('bigLabel').textContent = prov ? `Hochrechnung, davon ${chf(t.totalErw)} noch erwartet` : 'Total der Periode';
+  const rows = [['Ausgaben', t.ausg], ['+ Einlage Erneuerungsfonds', t.ef], ['− Aufwandsminderungen', -t.mind]];
+  $('figs').innerHTML = rows.map(r => `<div class="fig-row"><span>${r[0]}</span><span>${chf(r[1])}</span></div>`).join('') +
+    `<div class="fig-row tot"><span>Nach Wertquote verteilt</span><span>${chf(t.total)}</span></div>` +
+    `<div class="fig-row sub"><span>Direkt einzelnen Wohnungen belastet</span><span>${chf(t.direkt)}</span></div>` +
+    `<div class="fig-row sub"><span>Fernwärme (via Techem, nicht verteilt)</span><span>${chf((t.infoIst || 0) + (t.infoErw || 0))}</span></div>` +
+    `<div class="fig-row"><span>Betriebskonto per ${esc(dmy(p.bank.bkDatum))}</span><span>${chf(p.bank.bk)}</span></div>` +
+    `<div class="fig-row"><span>Erneuerungsfonds per ${esc(dmy(p.bank.efDatum))}</span><span>${chf(p.bank.ef)}</span></div>`;
+}
+const houseSvg = $('house');
+function drawHouse() {
+  const p = cur(); if (!p || $('lead').hidden) return;
+  const W = houseSvg.clientWidth, H = houseSvg.clientHeight; if (!W || !H) return;
+  const narrow = W < 520, m = narrow ? 14 : 28, roofH = H * .17, ground = H - 34, bodyTop = m + roofH;
+  const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
+  const fh = (ground - bodyTop) / tot, x0 = m + 8, x1 = W - m - 8, half = (x1 - x0) / 2;
+  let y = bodyTop, out = '';
+  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} Z" fill="var(--blue)"/>`;
+  out += `<path d="M${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} L${W / 2} ${bodyTop + 2} Z" fill="#000" opacity=".18"/>`;
+  out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
+  floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
+    const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
+    const ux = x0 + i * half + 3, uy = y + 3, uw = half - 6, uh = h - 6;
+    if (!u) { out += `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
+    const o = ownerOf(u.owner), on = u.owner === S.owner, share = p.totals.total * u.wq;
+    const fill = on ? 'var(--blue)' : 'var(--blue2)', ink = on ? '#fff' : 'var(--ink)', stroke = on ? 'var(--blue)' : 'var(--card)';
+    const nm = narrow ? surname(o?.kurz) : (o?.kurz || '');
+    const click = isAdmin() ? ' class="unit" tabindex="0" role="button"' : '';
+    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" rx="3" fill="${fill}"/>` +
+      `<rect x="${ux}" y="${uy + uh - 5}" width="${uw}" height="5" fill="#000" opacity=".12"/>` +
+      `<text x="${ux + 12}" y="${uy + 20}" font-size="13" fill="${ink}" style="stroke:${stroke}">${esc(u.kurz)} · ${pct(u.wq)}</text>` +
+      `<text x="${ux + 12}" y="${uy + 40}" font-size="${narrow ? 13 : 15}" font-weight="600" fill="${ink}" style="stroke:${stroke}">${esc(nm)}</text>` +
+      (uh > 62 ? `<text x="${ux + 12}" y="${uy + 60}" font-size="14" fill="${ink}" style="stroke:${stroke}">${esc(chf(share))}</text>` : '') + `</g>`;
+  }); y += h; });
+  out += `<rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="var(--blue3)"/><line x1="0" x2="${W}" y1="${ground}" y2="${ground}" stroke="var(--ink)" stroke-width="2"/>`;
+  out += `<text x="${x0}" y="${H - 12}" font-size="13" fill="var(--mute)">${narrow ? 'Anteil je Wohnung' : `Anteil je Wohnung an ${esc(chf(p.totals.total))}`}</text>`;
+  houseSvg.innerHTML = out;
+}
+new ResizeObserver(drawHouse).observe($('houseBox'));
+houseSvg.addEventListener('click', e => { const g = e.target.closest('.unit'); if (g) pickOwner(g.dataset.o); });
+houseSvg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const g = e.target.closest('.unit'); if (g) { e.preventDefault(); pickOwner(g.dataset.o); } } });
+
+function renderLetter() {
+  const p = cur(), o = ownerOf(S.owner);
+  if (!o) { $('letter').innerHTML = '<p class="empty">Für Ihren Zugang ist keine Abrechnung hinterlegt.</p>'; $('akonto').innerHTML = ''; return; }
+  const prov = p.status === 'vorläufig', rund = +(o.betrag - o.total).toFixed(2), L = o.lines;
+  let rows = `<tr class="hd"><td>Wohneinheit</td><td class="num">Wertquote</td><td class="num">Anteil</td></tr>`;
+  rows += L.units.map(u => `<tr><td>${esc(u.lang)}</td><td class="num">${pct(u.wq)}</td><td class="num">${chf(u.anteil)}</td></tr>`).join('');
+  rows += L.direkt.map(d => `<tr><td colspan="2">${esc(d.besch)}</td><td class="num">${chf(d.betrag)}</td></tr>`).join('');
+  rows += L.akonto.map(a => `<tr><td colspan="2">./. Akonto Hauswartung ${esc(a.kurz)} (${esc(a.monate)} × ${chf(a.mt)}, vom ${esc(p.akVorDatum)})</td><td class="num">${chf(a.betrag)}</td></tr>`).join('');
+  rows += `<tr class="sum"><td colspan="2">Total</td><td class="num">${chf(o.total)}</td></tr>`;
+  if (Math.abs(rund) >= .005) rows += `<tr><td colspan="2">Rundung</td><td class="num">${chf(rund)}</td></tr>`;
+  rows += `<tr class="pay"><td colspan="2">${prov ? 'Hochrechnung' : 'Zu bezahlen'}</td><td class="num">${chf(o.betrag)}</td></tr>`;
+  $('letter').innerHTML = `<div class="addr">${esc(o.adr1)}<br>${esc(o.strasse)}<br>${esc(o.ort)}</div>` +
+    `<h3>${prov ? 'Provisorische Berechnung, keine Rechnung' : 'Rechnung'}: Ausgaben und Erneuerungsfonds ${esc(p.per)}</h3>` +
+    `<p class="note" style="margin:4px 0 14px">Periode ${esc(p.perText)} · ${esc(p.liegenschaft)}</p><table>${rows}</table>` +
+    `<div class="foot">${esc(p.iban)}, ${esc(p.bankName)} · Zahlungszweck: Ausgaben/EF ${esc(p.per)} ${esc(o.kurz)}<br>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): ${chf(o.stabz)}</div>`;
+  $('akonto').innerHTML = o.akontoNeu.length ? `<h3>Akontozahlungen ${esc(p.akNeuText)}</h3><div class="scroll"><table class="data"><thead><tr><th>Wohnung</th><th class="num">Hauswartung</th><th class="num">Heizung</th><th class="num">Total</th></tr></thead><tbody>` +
+    o.akontoNeu.map(a => `<tr><td>${esc(a.kurz)}</td><td class="num">${esc(a.monate)} × ${chf(a.hw)}</td><td class="num">${a.hz ? `${esc(a.monate)} × ${chf(a.hz)}` : 'via Techem'}</td><td class="num">${chf(a.total)}</td></tr>` +
+      (a.ausgl ? `<tr><td colspan="3">${esc(a.ausglTxt || 'Ausgleich')}</td><td class="num">${chf(a.ausgl)}</td></tr>` : '')).join('') + `</tbody></table></div>` : '';
+  $('stmtTitle').textContent = isAdmin() ? `Abrechnung ${o.kurz}` : 'Ihre Abrechnung';
+  const hasPdf = (p.pdfs || []).includes(o.id);
+  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? '' : 'PDF folgt mit der definitiven Abrechnung.';
+}
+$('pdfBtn').addEventListener('click', async () => {
+  try { const j = await api(`/api/pdf?per=${encodeURIComponent(S.per)}&owner=${encodeURIComponent(S.owner)}`); location.href = j.url; }
+  catch (e) { $('pdfNote').textContent = e.message || 'PDF nicht verfügbar.'; }
+});
+function renderOwners() {
+  const p = cur();
+  $('ownerPick').hidden = !isAdmin();
+  $('ownerSel').innerHTML = p.owners.map(o => `<option value="${esc(o.id)}"${o.id === S.owner ? ' selected' : ''}>${esc(o.kurz)}</option>`).join('');
+}
+function renderCats() {
+  const p = cur(), ks = p.kategorien.filter(k => k.total || k.vgl), max = Math.max(1, ...ks.map(k => Math.max(k.total || 0, k.vgl || 0)));
+  $('catTitle').textContent = p.vgl ? `Ausgaben nach Kategorie, verglichen mit ${p.vgl}` : 'Ausgaben nach Kategorie';
+  $('lgVgl').hidden = !p.vgl;
+  $('cats').innerHTML = ks.map(k => { const ist = (k.total || 0) - (k.erw || 0);
+    const typ = k.typ === 'Ausgabe' ? '' : ` (${k.typ === 'Minderung' ? 'Abzug' : k.typ === 'Info' ? 'nur Info' : 'direkt'})`;
+    return `<div class="cat"><span>${esc(k.name)}${esc(typ)}</span><div class="track" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${p.vgl && k.vgl != null ? `<b style="left:${100 * k.vgl / max}%"></b>` : ''}</div><span class="num">${chf(k.total)}</span></div>`; }).join('');
+}
+function renderDist() {
+  const p = cur(), f = k => p.owners.reduce((a, o) => a + (+o[k] || 0), 0);
+  $('dist').innerHTML = `<thead><tr><th>Eigentümer</th><th class="num">Wertquote</th><th class="num">Anteil</th><th class="num">Direkt</th><th class="num">./. Akonto</th><th class="num">${p.status === 'vorläufig' ? 'Hochrechnung' : 'Betrag'}</th></tr></thead><tbody>` +
+    p.owners.map(o => `<tr class="${o.id === S.owner ? 'sel' : ''}"><td>${esc(o.kurz)}</td><td class="num">${pct(o.wq)}</td><td class="num">${chf(o.anteil)}</td><td class="num">${chf(o.direkt)}</td><td class="num">${chf(-o.akontoGut)}</td><td class="num"><b>${chf(o.betrag)}</b></td></tr>`).join('') +
+    `</tbody><tfoot><tr><td>Total</td><td class="num">${pct(f('wq'))}</td><td class="num">${chf(f('anteil'))}</td><td class="num">${chf(f('direkt'))}</td><td class="num">${chf(-f('akontoGut'))}</td><td class="num">${chf(f('betrag'))}</td></tr></tfoot>`;
+  $('distNote').textContent = `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).`;
+  $('bookSum').textContent = `Alle Belege der Periode (${p.buchungen.length})`;
+  $('book').innerHTML = `<thead><tr><th>Datum</th><th>Kreditor</th><th>Beschreibung</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>` +
+    p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
+  $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
+}
+function pickOwner(id) { if (!ownerOf(id) || !isAdmin()) return; S.owner = id; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
+$('ownerSel').addEventListener('change', e => pickOwner(e.target.value));
+function renderAll() { if (!cur()) return; renderTabs(); renderHead(); renderOwners(); renderLetter(); renderCats(); renderDist(); requestAnimationFrame(drawHouse); }
+
+/* ---------------- Haus-Infos ---------------- */
+function renderHaus() {
+  const m = S.mieter || {}, k = m.kontakt || {};
+  $('title').textContent = 'Treichlerstrasse 2: Infos für alle im Haus';
+  $('sub').textContent = m.updated ? `Zuletzt aktualisiert am ${dmy(m.updated)}` : '';
+  const news = (m.mitteilungen || []).slice().sort((a, b) => (a.datum < b.datum ? 1 : -1));
+  $('news').innerHTML = news.length ? news.map(n => `<article class="news"><span class="note">${esc(dmy(n.datum))}</span><h3>${esc(n.titel)}</h3><p>${esc(n.text)}</p></article>`).join('') : '<p class="empty">Zurzeit keine Mitteilungen.</p>';
+  $('kontakt').innerHTML = `<h3>Kontakt Verwaltung</h3><p>${esc(k.name || '')}${k.tel ? `<br>Telefon ${esc(k.tel)}` : ''}${k.email ? `<br>${esc(k.email)}` : ''}</p>${k.hinweis ? `<p class="note">${esc(k.hinweis)}</p>` : ''}`;
+  $('infos').innerHTML = (m.infos || []).map(i => `<div class="info"><h3>${esc(i.titel)}</h3><p>${esc(i.text)}</p></div>`).join('');
+  const w = m.waerme || [], max = Math.max(1, ...w.map(x => +x.kwh || 0));
+  $('heat').innerHTML = w.length ? w.map(x => `<div class="cat"><span>${esc(x.q)}</span><div class="track" aria-hidden="true"><i style="width:${100 * (+x.kwh || 0) / max}%"></i></div><span class="num">${nf.format(+x.kwh || 0).replace('.00', '')} kWh</span></div>`).join('') : '<p class="empty">Noch keine Werte.</p>';
+  $('foot').textContent = 'Portal der STWEG Treichlerstrasse 2';
+}
+
+/* ---------------- Verwaltung ---------------- */
+async function loadAdmin() {
+  $('sendMsg').textContent = 'Wird geladen …';
+  try { S.admin = await api('/api/admin/state'); $('sendMsg').textContent = ''; renderAdmin(); renderUsers(); renderNewsAdm(); }
+  catch (e) { if (e.status !== 401) say(e.message || 'Laden nicht möglich.', true); }
+}
+function say(t, err) { $('sendMsg').textContent = t; $('sendMsg').className = 'msg' + (err ? ' err' : ''); }
+function lastSent(id) { const l = (S.admin?.sendlog || []).filter(x => x.owner === id && x.per === S.per).sort((a, b) => (a.at < b.at ? 1 : -1))[0]; return l ? l.at : null; }
+function renderAdmin() {
+  if (!S.admin || !cur()) return;
+  const p = cur(), pay = S.admin.payments[S.per] || {rg: {}}, C = S.admin.contacts;
+  $('admPer').textContent = `Periode ${p.per}${p.status === 'vorläufig' ? ' (vorläufig: Mails gehen als provisorische Berechnung raus)' : ''}`;
+  $('allBtn').textContent = `Alle senden (${p.owners.filter(o => C[o.id]?.email).length})`;
+  $('adm').innerHTML = `<thead><tr><th>Eigentümer</th><th>E-Mail</th><th>Anrede im Mail</th><th class="num">Betrag</th><th>Zahlung</th><th>Versand</th><th></th></tr></thead><tbody>` +
+    p.owners.map(o => { const c = C[o.id] || {}, r = pay.rg?.[o.id], diff = r ? o.betrag - r.betrag : null, ls = lastSent(o.id);
+      const st = p.status === 'vorläufig' ? '<span class="note">–</span>' : !r ? '<span class="state open">offen</span>' : Math.abs(diff) <= .5 ? `<span class="state ok">bezahlt ${esc(dmy(r.datum))}</span>` : `<span class="state bad">${diff > 0 ? 'Teilzahlung' : 'Überzahlung'} ${esc(chf(r.betrag))}</span>`;
+      return `<tr><td>${esc(o.kurz)}${(p.pdfs || []).includes(o.id) ? '<br><span class="note">mit PDF</span>' : ''}</td><td><input type="email" id="em-${esc(o.id)}" value="${esc(c.email || '')}" placeholder="name@beispiel.ch" autocomplete="off"></td>` +
+        `<td><input type="text" id="an-${esc(o.id)}" value="${esc(c.anrede || '')}" placeholder="Guten Tag ${esc(o.adr1)}"></td><td class="num">${chf(o.betrag)}</td><td>${st}</td>` +
+        `<td>${ls ? `<span class="state ok">gesendet ${esc(dmy(ls))}</span>` : '<span class="note">noch nicht</span>'}</td>` +
+        `<td><div class="tools"><button class="btn" data-save="${esc(o.id)}">Speichern</button><button class="btn" data-prev="${esc(o.id)}">Vorschau</button><button class="btn primary" data-send="${esc(o.id)}"${c.email ? '' : ' disabled'}>Senden</button></div></td></tr>`; }).join('') + '</tbody>';
+  const owners = p.owners.map(o => `<option value="${esc(o.id)}">${esc(o.kurz)}</option>`).join('');
+  if ($('uOwner').innerHTML !== owners) $('uOwner').innerHTML = owners;
+  $('uUnit').innerHTML = p.einheiten.map(u => `<option value="${esc(u.nr)}">${esc(u.kurz)} (${esc(u.mieter || '')})</option>`).join('');
+}
+function askConfirm(box, text, go) {
+  $(box).innerHTML = `<div class="confirm"><p style="margin-top:0">${esc(text)}</p><div class="tools"><button class="btn warn" data-yes>Ja</button><button class="btn" data-no>Abbrechen</button></div></div>`;
+  $(box).querySelector('[data-no]').onclick = () => $(box).innerHTML = '';
+  $(box).querySelector('[data-yes]').onclick = () => { $(box).innerHTML = ''; go(); };
+}
+async function send(owners, test) {
+  S.busy = true; say(test ? 'Testmail wird gesendet …' : `${owners.length} E-Mail(s) werden gesendet …`);
+  try {
+    const j = await api('/api/admin/send', {method: 'POST', body: {per: S.per, owners, test, withAkonto: $('withAk').checked}});
+    const bad = j.results.filter(r => !r.ok);
+    say(bad.length ? `${j.results.length - bad.length} gesendet, ${bad.length} nicht: ` + bad.map(r => `${ownerOf(r.owner)?.kurz} (${r.error})`).join('; ') : test ? `Testmail an ${j.results[0]?.to} gesendet.` : `${j.results.length} E-Mail(s) gesendet.`, !!bad.length);
+    if (!test) await loadAdmin();
+  } catch (e) { say(e.message || 'Versand nicht möglich.', true); }
+  S.busy = false;
+}
+$('vAdm').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || S.busy) return;
+  const p = cur();
+  if (b.dataset.save) { const id = b.dataset.save; S.busy = true;
+    try { const j = await api('/api/admin/contacts/' + id, {method: 'PUT', body: {email: $('em-' + id).value.trim(), anrede: $('an-' + id).value.trim()}});
+          S.admin.contacts = j.contacts; say(`Gespeichert: ${ownerOf(id).kurz}.`); renderAdmin(); }
+    catch (err) { say(err.message, true); } S.busy = false; return; }
+  if (b.dataset.prev) { try { const j = await api('/api/admin/preview', {method: 'POST', body: {per: S.per, owner: b.dataset.prev, withAkonto: $('withAk').checked}});
+      $('preview').innerHTML = `<div class="preview"><p><b>An:</b> ${esc(j.to || '(keine Adresse)')}<br><b>Betreff:</b> ${esc(j.subject)}<br><b>Beilage:</b> ${j.pdf ? 'PDF der Abrechnung' : 'keine (noch kein PDF hochgeladen)'}</p>${j.html}</div>`;
+      $('preview').scrollIntoView({behavior: 'smooth', block: 'start'}); } catch (err) { say(err.message, true); } return; }
+  if (b.dataset.send) { const o = ownerOf(b.dataset.send);
+    askConfirm('confirm', `${p.status === 'vorläufig' ? 'Provisorische Berechnung' : 'Abrechnung'} ${p.per} an ${o.kurz} (${S.admin.contacts[o.id]?.email}) senden?`, () => send([o.id], false)); return; }
+  if (b.id === 'testBtn') { send([S.owner || p.owners[0].id], true); return; }
+  if (b.id === 'allBtn') { const list = p.owners.filter(o => S.admin.contacts[o.id]?.email).map(o => o.id);
+    if (!list.length) { say('Noch keine E-Mail-Adressen erfasst.', true); return; }
+    askConfirm('confirm', `${list.length} E-Mails (${p.status === 'vorläufig' ? 'provisorische Berechnung' : 'Abrechnung'} ${p.per}) senden?${p.owners.length - list.length ? ` ${p.owners.length - list.length} ohne Adresse werden übersprungen.` : ''}`, () => send(list, false)); return; }
+  if (b.dataset.del) { const em = b.dataset.del;
+    askConfirm('userConfirm', `Zugang ${em} löschen? Die Person kann sich danach nicht mehr anmelden.`, async () => {
+      try { S.admin.users = (await api('/api/admin/users', {method: 'DELETE', body: {email: em}})).users; renderUsers(); } catch (err) { $('userMsg').textContent = err.message; } }); return; }
+  if (b.dataset.unnews != null) { const m = S.mieter; const list = (m.mitteilungen || []).slice().sort((a, c) => (a.datum < c.datum ? 1 : -1)); list.splice(+b.dataset.unnews, 1);
+    await saveHouse({mitteilungen: list}); return; }
+  if (b.id === 'uploadBtn') upload();
+});
+const ROLE = {verwaltung: 'Verwaltung', eigentuemer: 'Eigentümer/in', mieter: 'Mieter/in'};
+function renderUsers() {
+  const us = S.admin?.users || [], p = cur();
+  $('usersTitle').textContent = `Bestehende Zugänge (${us.length})`;
+  const who = u => u.role === 'eigentuemer' ? (p?.owners.find(o => o.id === u.owner)?.kurz || u.owner) : u.role === 'mieter' ? (p?.einheiten.find(x => String(x.nr) === String(u.unit))?.kurz || '') : '';
+  $('users').innerHTML = `<thead><tr><th>E-Mail</th><th>Rolle</th><th>Zuordnung</th><th></th></tr></thead><tbody>` +
+    us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLE[u.role] || '–')}</td><td>${esc(who(u))}</td><td>${u.email === S.me.email ? '<span class="note">Sie</span>' : `<button class="btn" data-del="${esc(u.email)}">Löschen</button>`}</td></tr>`).join('') + '</tbody>';
+}
+$('uRole').addEventListener('change', () => { $('uOwnerRow').hidden = $('uRole').value !== 'eigentuemer'; $('uUnitRow').hidden = $('uRole').value !== 'mieter'; });
+$('userForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (S.busy) return; S.busy = true;
+  const role = $('uRole').value;
+  try { const j = await api('/api/admin/users', {method: 'POST', body: {email: $('uEmail').value.trim(), role, owner: role === 'eigentuemer' ? $('uOwner').value : '', unit: role === 'mieter' ? $('uUnit').value : '', invite: $('uInvite').checked}});
+        S.admin.users = j.users; renderUsers();
+        $('userMsg').textContent = `${j.created ? 'Zugang angelegt' : 'Zugang aktualisiert'}${j.invited ? ', Einladung gesendet.' : '.'}${j.error ? ' Einladung nicht gesendet: ' + j.error : ''}`;
+        $('userMsg').className = 'msg' + (j.error ? ' err' : ''); $('uEmail').value = ''; }
+  catch (err) { $('userMsg').textContent = err.message || 'Nicht möglich.'; $('userMsg').className = 'msg err'; }
+  S.busy = false;
+});
+async function upload() {
+  const files = [...$('files').files]; if (!files.length) return;
+  S.busy = true; $('uploadLog').innerHTML = '';
+  for (const f of files) {
+    const li = document.createElement('li'); li.textContent = f.name + ' …'; $('uploadLog').append(li);
+    try { if (f.name.endsWith('.json')) JSON.parse(await f.text());
+          const j = await api('/api/admin/upload-url', {method: 'POST', body: {name: f.name}});
+          const r = await fetch(j.url, {method: 'PUT', headers: {'content-type': j.contentType}, body: f});
+          li.textContent = f.name + (r.ok ? ' hochgeladen' : ' Fehler ' + r.status); }
+    catch (e) { li.textContent = f.name + ': ' + (e.message || 'keine gültige Datei'); }
+  }
+  S.busy = false; $('files').value = ''; await loadData(); loadAdmin();
+}
+function renderNewsAdm() {
+  const list = (S.mieter.mitteilungen || []).slice().sort((a, b) => (a.datum < b.datum ? 1 : -1));
+  $('newsAdm').innerHTML = list.map((n, i) => `<div class="fig-row"><span>${esc(dmy(n.datum))} · ${esc(n.titel)}</span><button class="btn" data-unnews="${i}">Entfernen</button></div>`).join('');
+}
+async function saveHouse(part) {
+  try { S.mieter = await api('/api/admin/mieter', {method: 'PUT', body: part}); $('houseMsg').textContent = 'Gespeichert.'; renderNewsAdm(); }
+  catch (e) { $('houseMsg').textContent = e.message || 'Speichern nicht möglich.'; }
+}
+$('houseForm').addEventListener('submit', async ev => {
+  ev.preventDefault(); const t = $('nTitle').value.trim(), x = $('nText').value.trim(); if (!t) return;
+  await saveHouse({mitteilungen: [...(S.mieter.mitteilungen || []), {datum: new Date().toISOString().slice(0, 10), titel: t, text: x}]});
+  $('nTitle').value = ''; $('nText').value = '';
+});
+
+/* ---------------- Start ---------------- */
+function showLogin() {
+  for (const id of ['vAbr', 'vHaus', 'vAdm', 'lead', 'nav', 'subbar']) $(id).hidden = true;
+  $('title').textContent = 'Portal Treichlerstrasse 2'; $('sub').textContent = 'Für Eigentümer, Mieterinnen und Mieter sowie die Verwaltung.';
+  $('login').hidden = false;
+}
+async function loadData() {
+  const [m, p] = await Promise.all([api('/api/mieter'), (isAdmin() || isOwner()) ? api('/api/periods') : Promise.resolve({periods: []})]);
+  S.mieter = m || {}; S.periods = {}; p.periods.forEach(d => S.periods[d.per] = d);
+  const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1));
+  if (!S.periods[S.per]) S.per = keys[keys.length - 1] || null;
+  if (!S.owner || !ownerOf(S.owner)) S.owner = isAdmin() ? cur()?.owners[0]?.id : S.me.owner;
+}
+async function start() {
+  try {
+    S.me = await api('/api/me');
+    $('whoami').textContent = S.me.email; $('subbar').hidden = false;
+    await loadData();
+    show(location.hash.slice(1));
+  } catch (e) {
+    if (e.status === 403) { $('sub').textContent = 'Ihrem Zugang ist noch keine Rolle zugewiesen. Bitte bei der Verwaltung melden.'; $('subbar').hidden = false; }
+    else if (e.status !== 401) $('sub').textContent = 'Die Daten konnten nicht geladen werden. Bitte später erneut versuchen.';
+  }
+}
+if (!CFG.apiUrl || !CFG.clientId) { $('sub').textContent = 'Konfiguration fehlt (config.js).'; }
+else refresh().then(ok => ok ? start() : showLogin());
+}

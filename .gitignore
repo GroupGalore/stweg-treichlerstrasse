@@ -1,0 +1,13 @@
+# Keine Abrechnungsdaten ins Repository
+*.xlsx
+*.pdf
+*.zip
+period-*.json
+payments-*.json
+mieter.json
+contacts.json
+datenpaket/
+web/config.js
+.aws-sam/
+__pycache__/
+.pytest_cache/

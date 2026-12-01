@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  STWEG Treichlerstrasse 2 - Grundeinrichtung (einmalig von Hand in der AWS Console starten).
+  Legt die Rolle an, mit der GitHub Actions die Website ausrollt, und meldet die
+  Absender-Adresse bei Amazon SES an (AWS schickt danach ein Bestaetigungs-Mail).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: GroupGalore/stweg-treichlerstrasse
+    Description: GitHub-Repository (Organisation/Name), das ausrollen darf
+  SenderEmail:
+    Type: String
+    Description: Absender fuer Anmelde-Codes, Einladungen und Abrechnungen (z. B. verwaltung@...)
+  CreateGitHubOidcProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: '"false" waehlen, falls in diesem Konto bereits ein GitHub-OIDC-Provider existiert'
+
+Conditions:
+  CreateOidc: !Equals [!Ref CreateGitHubOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateOidc
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: stweg-github-deploy
+      Description: Von GitHub Actions (nur Branch main des STWEG-Repositorys) zum Ausrollen verwendet
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub repo:${GitHubRepo}:ref:refs/heads/main
+      # Eigenes Konto nur fuer die STWEG: Die Rolle darf hier alles ausrollen,
+      # kann aber nur von Branch main dieses einen Repositorys verwendet werden.
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+
+  SenderIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref SenderEmail
+
+Outputs:
+  DeployRoleArn:
+    Description: In GitHub als Variable AWS_ROLE_ARN eintragen
+    Value: !GetAtt DeployRole.Arn
+  Region:
+    Description: In GitHub als Variable AWS_REGION eintragen
+    Value: !Ref AWS::Region

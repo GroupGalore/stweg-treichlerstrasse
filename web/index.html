@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Treichlerstrasse 2 Portal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').querySelector('thead tr')?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top band">
+ <div class="wrap">
+  <div class="bar">
+   <div class="house-name">Stockwerkeigentümergemeinschaft Treichlerstrasse 2, 8032 Zürich</div>
+   <nav class="tabs" id="nav" aria-label="Bereiche" hidden></nav>
+  </div>
+  <div class="bar" id="subbar" hidden>
+   <div class="tabs" id="tabs" role="group" aria-label="Periode"></div>
+   <div class="tools"><span class="note" id="whoami"></span><button class="btn" id="logout">Abmelden</button></div>
+  </div>
+  <h1 id="title">Portal Treichlerstrasse 2</h1>
+  <p class="note" id="sub">Wird geladen …</p>
+  <div class="lead" id="lead" hidden>
+   <div>
+    <div class="note" id="bigLabel"></div>
+    <div class="figs" id="figs" style="margin-top:8px"></div>
+   </div>
+   <div class="fig" id="houseBox" aria-label="Querschnitt des Hauses mit Kostenanteil je Wohnung"><svg id="house" role="img"></svg></div>
+  </div>
+ </div>
+</header>
+
+<!-- Anmeldung -->
+<section class="band" id="login" hidden>
+ <div class="wrap login">
+  <form id="loginForm" class="letter" autocomplete="on">
+   <h2>Anmelden</h2>
+   <p class="note">Geben Sie Ihre E-Mail-Adresse ein. Sie erhalten einen Code per E-Mail, ein Passwort brauchen Sie nicht.</p>
+   <label for="email">E-Mail-Adresse</label>
+   <input type="email" id="email" required autocomplete="email" inputmode="email">
+   <div id="codeRow" hidden>
+    <label for="code">Code aus dem E-Mail</label>
+    <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+   </div>
+   <div class="tools" style="margin-top:14px"><button class="btn primary" id="loginBtn" type="submit">Code anfordern</button><button class="btn" id="restart" type="button" hidden>Andere Adresse</button></div>
+   <p class="msg" id="loginMsg" role="status"></p>
+  </form>
+ </div>
+</section>
+
+<!-- Abrechnungen -->
+<main id="vAbr" hidden>
+ <section class="band" id="abrechnung">
+  <div class="wrap grid2">
+   <div>
+    <div class="sect-h"><h2 id="stmtTitle">Abrechnung</h2></div>
+    <div id="ownerPick"><label for="ownerSel" class="note">Eigentümer</label><select id="ownerSel"></select></div>
+    <div class="tools" style="margin-top:12px"><button class="btn" id="pdfBtn" hidden>PDF herunterladen</button><span class="note" id="pdfNote"></span></div>
+    <div id="akonto" style="margin-top:18px"></div>
+   </div>
+   <div class="letter" id="letter"></div>
+  </div>
+ </section>
+ <section class="band" style="padding-top:0">
+  <div class="wrap">
+   <div class="sect-h"><h2 id="catTitle">Ausgaben nach Kategorie</h2></div>
+   <div class="cats" id="cats"></div>
+   <div class="legend"><span><i></i>bezahlt</span><span><i class="erw"></i>erwartet</span><span id="lgVgl"><i class="vgl"></i>Vergleichsperiode</span></div>
+   <div style="margin-top:clamp(28px,4vw,52px)">
+    <div class="sect-h"><h2>Verteilung nach Wertquote</h2></div>
+    <div class="scroll"><table class="data stack" id="dist"></table></div>
+    <p class="note" id="distNote"></p>
+   </div>
+   <details><summary id="bookSum">Alle Belege der Periode</summary><div class="scroll"><table class="data stack" id="book"></table></div></details>
+  </div>
+ </section>
+</main>
+
+<!-- Haus-Infos -->
+<main id="vHaus" hidden>
+ <section class="band">
+  <div class="wrap grid2">
+   <div>
+    <div class="sect-h"><h2>Mitteilungen</h2></div>
+    <div id="news"></div>
+   </div>
+   <div>
+    <div class="letter" id="kontakt"></div>
+    <div id="infos" style="margin-top:24px"></div>
+   </div>
+  </div>
+  <div class="wrap" style="margin-top:clamp(28px,4vw,52px)">
+   <div class="sect-h"><h2 id="heatTitle">Wärmeverbrauch des Hauses</h2></div>
+   <div class="cats" id="heat"></div>
+   <p class="note">Fernwärme für das ganze Haus gemäss Rechnungen von ewz, pro Quartal. Ihre persönliche Heizkostenabrechnung erhalten Sie wie bisher über Ihre Vermieterin oder Ihren Vermieter.</p>
+  </div>
+ </section>
+</main>
+
+<!-- Verwaltung -->
+<main id="vAdm" hidden>
+ <section class="band admin">
+  <div class="wrap">
+   <div class="sect-h"><h2>Versand und Zahlungen</h2><span class="note" id="admPer"></span></div>
+   <div class="tools">
+    <label class="chk"><input type="checkbox" id="withAk" checked> Akonto-Anforderung mitsenden</label>
+    <button class="btn" id="testBtn">Testmail an mich</button>
+    <button class="btn primary" id="allBtn">Alle senden</button>
+   </div>
+   <div id="confirm"></div>
+   <div class="msg" id="sendMsg" role="status"></div>
+   <div class="scroll" style="margin-top:16px"><table class="data stack" id="adm"></table></div>
+   <div id="preview"></div>
+  </div>
+ </section>
+ <section class="band">
+  <div class="wrap grid2">
+   <div>
+    <div class="sect-h"><h2>Zugänge</h2></div>
+    <form id="userForm" class="letter">
+     <h3>Person einladen</h3>
+     <label for="uEmail">E-Mail-Adresse</label><input type="email" id="uEmail" required>
+     <label for="uRole">Rolle</label>
+     <select id="uRole"><option value="eigentuemer">Eigentümer/in</option><option value="mieter">Mieter/in</option><option value="verwaltung">Verwaltung</option></select>
+     <div id="uOwnerRow"><label for="uOwner">Eigentümer</label><select id="uOwner"></select></div>
+     <div id="uUnitRow" hidden><label for="uUnit">Wohnung</label><select id="uUnit"></select></div>
+     <label class="chk"><input type="checkbox" id="uInvite" checked> Einladung per E-Mail senden</label>
+     <button class="btn primary" type="submit">Zugang anlegen</button>
+     <p class="msg" id="userMsg" role="status"></p>
+    </form>
+   </div>
+   <div>
+    <div class="sect-h"><h2 id="usersTitle">Bestehende Zugänge</h2></div>
+    <div class="scroll"><table class="data stack" id="users"></table></div>
+    <div id="userConfirm"></div>
+   </div>
+  </div>
+ </section>
+ <section class="band admin">
+  <div class="wrap grid2">
+   <div>
+    <div class="sect-h"><h2>Daten hochladen</h2></div>
+    <p class="note">Monatliches Datenpaket: <code>period-II-2026.json</code>, <code>payments-II-2026.json</code>, <code>mieter.json</code> und PDFs wie <code>rg-II-2026-E1.pdf</code>. Mehrere Dateien auf einmal auswählen.</p>
+    <input type="file" id="files" multiple accept=".json,.pdf">
+    <div class="tools" style="margin-top:12px"><button class="btn primary" id="uploadBtn">Hochladen</button></div>
+    <ul class="note" id="uploadLog"></ul>
+   </div>
+   <div>
+    <div class="sect-h"><h2>Haus-Infos bearbeiten</h2></div>
+    <form id="houseForm" class="letter">
+     <h3>Neue Mitteilung</h3>
+     <label for="nTitle">Titel</label><input type="text" id="nTitle" maxlength="120">
+     <label for="nText">Text</label><textarea id="nText" rows="3" maxlength="1500"></textarea>
+     <div class="tools" style="margin-top:10px"><button class="btn primary" type="submit">Mitteilung veröffentlichen</button></div>
+     <p class="msg" id="houseMsg" role="status"></p>
+    </form>
+    <div id="newsAdm" style="margin-top:16px"></div>
+   </div>
+  </div>
+ </section>
+</main>
+
+<footer class="band"><div class="wrap" id="foot">Portal der STWEG Treichlerstrasse 2</div></footer>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
