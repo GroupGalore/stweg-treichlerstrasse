@@ -35,3 +35,11 @@ jobs:
           echo "Host: $(echo "$URL" | cut -d/ -f3)"
           echo "--- Preflight"; curl -s -o /dev/null -w "%{http_code}\n" -X OPTIONS "$URL" -H "Origin: $SITE" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: content-type"
           echo "--- Kopfzeilen Preflight"; curl -s -D - -o /dev/null -X OPTIONS "$URL" -H "Origin: $SITE" -H "Access-Control-Request-Method: PUT" -H "Access-Control-Request-Headers: content-type" | grep -i "access-control\|location"
+      - name: DNS der DKIM-Eintraege pruefen
+        run: |
+          for t in jg67pkjvy53kl65igphg2bynevz2wnxc fpbbov4htgowxphcrme5krgrxgl3fp2o mab6vsa24oqdsvz2lp5vn6hjdjh3gm37 g6ov2linj7wlhg432ttesdrth6codfcl 5yb2775daagoujef2twlt7sv362thmyq v7gnj6ysfziinyg7wju5wwviezu3mslw; do
+            echo "$t: $(dig +short CNAME ${t}._domainkey.group-galore.com @1.1.1.1) | ns: $(dig +short CNAME ${t}._domainkey.group-galore.com @$(dig +short NS group-galore.com | head -1))"
+          done
+          echo "NS: $(dig +short NS group-galore.com | tr '\n' ' ')"
+          echo "DMARC: $(dig +short TXT _dmarc.group-galore.com)"
+          aws sesv2 get-email-identity --region eu-central-2 --email-identity group-galore.com --query "DkimAttributes" --output json
