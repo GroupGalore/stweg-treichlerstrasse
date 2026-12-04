@@ -43,3 +43,19 @@ jobs:
           echo "NS: $(dig +short NS group-galore.com | tr '\n' ' ')"
           echo "DMARC: $(dig +short TXT _dmarc.group-galore.com)"
           aws sesv2 get-email-identity --region eu-central-2 --email-identity group-galore.com --query "DkimAttributes" --output json
+      - name: Anmeldung pruefen
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          SITE=$(out SiteUrl)
+          echo "--- config.js"; curl -s "$SITE/config.js"; echo
+          CID=$(curl -s "$SITE/config.js" | grep -o 'clientId[^,}]*' | grep -o '[a-z0-9]\{20,\}')
+          POOL=$(aws cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id UserPool --query StackResourceDetail.PhysicalResourceId --output text)
+          echo "--- Client: $CID  Pool: $POOL"
+          aws cognito-idp describe-user-pool --user-pool-id "$POOL" --query "UserPool.{Email:EmailConfiguration,Policies:Policies.SignInPolicy,Tier:UserPoolTier,Status:Status}" --output json
+          aws cognito-idp describe-user-pool-client --user-pool-id "$POOL" --client-id "$CID" --query "UserPoolClient.{Flows:ExplicitAuthFlows,Prevent:PreventUserExistenceErrors}" --output json
+          echo "--- Benutzer"; aws cognito-idp list-users --user-pool-id "$POOL" --query "Users[].{u:Attributes[?Name=='email']|[0].Value,s:UserStatus,e:Enabled}" --output text
+          echo "--- InitiateAuth mit unbekannter Adresse (verschickt keine Mail)"
+          curl -s -X POST "https://cognito-idp.$AWS_REGION.amazonaws.com/" -H 'content-type: application/x-amz-json-1.1' -H 'x-amz-target: AWSCognitoIdentityProviderService.InitiateAuth' -H "Origin: $SITE" \
+            -d "{\"AuthFlow\":\"USER_AUTH\",\"ClientId\":\"$CID\",\"AuthParameters\":{\"USERNAME\":\"gibt-es-nicht-$RANDOM@example.ch\",\"PREFERRED_CHALLENGE\":\"EMAIL_OTP\"}}" | head -c 300; echo
+          echo "--- SES Frankfurt"; aws sesv2 get-account --region eu-central-1 --query "{Sending:SendingEnabled,Prod:ProductionAccessEnabled,Status:EnforcementStatus,Quota:SendQuota}" --output json
+          aws sesv2 get-email-identity --region eu-central-1 --email-identity stweg@group-galore.com --query "{Verified:VerifiedForSendingStatus,Policies:Policies}" --output json | head -c 900; echo
