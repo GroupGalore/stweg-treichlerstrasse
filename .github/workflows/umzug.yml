@@ -47,3 +47,37 @@ jobs:
           for r in $(aws iam list-roles --query "Roles[?contains(to_string(AssumeRolePolicyDocument), 'token.actions.githubusercontent.com')].RoleName" --output text); do echo "Rolle mit GitHub-OIDC: $r"; done
           echo "--- Quelle: Bootstrap-Stack"
           for R in eu-central-2 eu-central-1 us-east-1; do aws cloudformation list-stacks --region $R --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --query "StackSummaries[?contains(StackName,'stweg')].[StackName]" --output text | sed "s/^/$R: /"; done
+      - name: Zielkonto einrichten
+        if: inputs.schritt == 'einrichten'
+        run: |
+          set -e
+          SENDER=stweg@group-galore.com; DOMAIN=group-galore.com
+          echo "--- Region Zuerich im Zielkonto"
+          ST=$(aws account get-region-opt-status --account-id $ZIEL --region-name eu-central-2 --query RegionOptStatus --output text --region us-east-1)
+          echo "Status: $ST"
+          if [ "$ST" = "DISABLED" ]; then aws account enable-region --account-id $ZIEL --region-name eu-central-2 --region us-east-1; fi
+          for i in $(seq 1 60); do ST=$(aws account get-region-opt-status --account-id $ZIEL --region-name eu-central-2 --query RegionOptStatus --output text --region us-east-1); [ "$ST" = "ENABLED" ] || [ "$ST" = "ENABLED_BY_DEFAULT" ] && break; sleep 20; done
+          echo "Status: $ST"
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          echo "--- Grundeinrichtung (GitHub-Zugang, Deploy-Rolle)"
+          z cloudformation deploy --region eu-central-2 --stack-name stweg-bootstrap --template-file infra/bootstrap.yaml \
+            --capabilities CAPABILITY_NAMED_IAM --parameter-overrides SenderEmail=$SENDER --no-fail-on-empty-changeset
+          z cloudformation describe-stacks --region eu-central-2 --stack-name stweg-bootstrap --query "Stacks[0].Outputs" --output text
+          echo "--- SES Frankfurt: Domain mit DKIM und Absender"
+          R=eu-central-1
+          z sesv2 get-email-identity --region $R --email-identity $DOMAIN >/dev/null 2>&1 || z sesv2 create-email-identity --region $R --email-identity $DOMAIN >/dev/null
+          z sesv2 get-email-identity --region $R --email-identity $SENDER >/dev/null 2>&1 || z sesv2 create-email-identity --region $R --email-identity $SENDER >/dev/null
+          J=$(z sesv2 get-email-identity --region $R --email-identity $DOMAIN)
+          ZONE=$(echo "$J" | jq -r '.DkimAttributes.SigningHostedZone // "dkim.amazonses.com"')
+          echo "DKIM-Status: $(echo "$J" | jq -r .DkimAttributes.Status)"
+          for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do echo "NEUER EINTRAG: CNAME ${T}._domainkey.${DOMAIN} -> ${T}.${ZONE}"; done
+          echo "--- SES Frankfurt: Produktionszugang"
+          ACCJ=$(z sesv2 get-account --region $R)
+          PE=$(echo "$ACCJ" | jq -r '.ProductionAccessEnabled'); RS=$(echo "$ACCJ" | jq -r '.Details.ReviewDetails.Status // "none"')
+          if [ "$PE" = "false" ] && [ "$RS" = "none" ]; then
+            z sesv2 put-account-details --region $R --production-access-enabled --mail-type TRANSACTIONAL \
+              --website-url https://github.com/GroupGalore/stweg-treichlerstrasse --contact-language EN \
+              --use-case-description "Private portal of a Swiss condominium owners' association (8 units). Transactional emails only: one-time sign-in codes, account invitations, voting invitations and half-yearly statements to about 15 known recipients. No marketing. Recipients are added manually by the administrator." \
+              && echo "Produktionszugang beantragt" || echo "::warning::Antrag nicht moeglich"
+          fi
+          z sesv2 get-account --region $R --query "{Prod:ProductionAccessEnabled,Antrag:Details.ReviewDetails.Status}" --output json
