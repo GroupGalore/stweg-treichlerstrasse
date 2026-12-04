@@ -59,3 +59,9 @@ jobs:
             -d "{\"AuthFlow\":\"USER_AUTH\",\"ClientId\":\"$CID\",\"AuthParameters\":{\"USERNAME\":\"gibt-es-nicht-$RANDOM@example.ch\",\"PREFERRED_CHALLENGE\":\"EMAIL_OTP\"}}" | head -c 300; echo
           echo "--- SES Frankfurt"; aws sesv2 get-account --region eu-central-1 --query "{Sending:SendingEnabled,Prod:ProductionAccessEnabled,Status:EnforcementStatus,Quota:SendQuota}" --output json
           aws sesv2 get-email-identity --region eu-central-1 --email-identity stweg@group-galore.com --query "{Verified:VerifiedForSendingStatus,Policies:Policies}" --output json | head -c 900; echo
+      - name: Kosten bisher
+        continue-on-error: true
+        run: |
+          aws ce get-cost-and-usage --region us-east-1 --time-period Start=2026-11-25,End=$(date -u -d tomorrow +%F) --granularity MONTHLY \
+            --metrics UnblendedCost UsageQuantity --group-by Type=DIMENSION,Key=SERVICE --query "ResultsByTime[].{Zeit:TimePeriod.Start,G:Groups[].[Keys[0],Metrics.UnblendedCost.Amount]}" --output json
+          aws s3 ls --summarize --recursive s3://$(aws cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text) | tail -2
