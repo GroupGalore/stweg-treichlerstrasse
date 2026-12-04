@@ -81,3 +81,21 @@ jobs:
               && echo "Produktionszugang beantragt" || echo "::warning::Antrag nicht moeglich"
           fi
           z sesv2 get-account --region $R --query "{Prod:ProductionAccessEnabled,Antrag:Details.ReviewDetails.Status}" --output json
+      - name: Daten kopieren
+        if: inputs.schritt == 'daten'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          SRC=$(aws cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
+          DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
+          echo "Quelle: $SRC  Ziel: $DST"
+          mkdir -p /tmp/daten && aws s3 sync s3://$SRC /tmp/daten --only-show-errors
+          echo "Dateien: $(find /tmp/daten -type f | wc -l)"
+          z s3 sync /tmp/daten s3://$DST --only-show-errors
+          echo "Im Ziel: $(z s3 ls s3://$DST --recursive | wc -l) Dateien"
+          rm -rf /tmp/daten
+          echo "--- Zugaenge im alten Portal (zum Nachfuehren)"
+          POOL=$(aws cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id UserPool --query StackResourceDetail.PhysicalResourceId --output text)
+          aws cognito-idp list-users --user-pool-id $POOL --query "Users[].Attributes[?Name=='email'].Value" --output text
+          echo "--- Neues Portal"
+          z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output text
