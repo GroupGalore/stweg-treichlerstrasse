@@ -1,0 +1,49 @@
+name: Umzug ins STWEG-Konto
+
+on:
+  workflow_dispatch:
+    inputs:
+      schritt:
+        description: "pruefen | einrichten | daten | aufraeumen"
+        required: true
+        default: pruefen
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  ZIEL: "713196853992"
+  STACK: stweg-treichlerstrasse
+
+jobs:
+  umzug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Quellkonto (Group Galore)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::588899655502:role/stweg-github-deploy
+          aws-region: eu-central-2
+      - name: Zielkonto erreichbar?
+        run: |
+          set -e
+          C=$(aws sts assume-role --role-arn arn:aws:iam::$ZIEL:role/OrganizationAccountAccessRole --role-session-name stweg-umzug --query Credentials --output json)
+          echo "::add-mask::$(echo "$C" | jq -r .SecretAccessKey)"; echo "::add-mask::$(echo "$C" | jq -r .SessionToken)"
+          { echo "Z_KEY=$(echo "$C" | jq -r .AccessKeyId)"; echo "Z_SECRET=$(echo "$C" | jq -r .SecretAccessKey)"; echo "Z_TOKEN=$(echo "$C" | jq -r .SessionToken)"; } >> $GITHUB_ENV
+          z() { AWS_ACCESS_KEY_ID=$(echo "$C" | jq -r .AccessKeyId) AWS_SECRET_ACCESS_KEY=$(echo "$C" | jq -r .SecretAccessKey) AWS_SESSION_TOKEN=$(echo "$C" | jq -r .SessionToken) aws "$@"; }
+          echo "Ziel: $(z sts get-caller-identity --query Arn --output text)"
+      - name: Bestand pruefen
+        if: inputs.schritt == 'pruefen'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          echo "--- Ziel: Stacks"; for R in eu-central-2 eu-central-1 us-east-1; do echo "$R: $(z cloudformation list-stacks --region $R --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --query 'StackSummaries[].StackName' --output text)"; done
+          echo "--- Ziel: OIDC"; z iam list-open-id-connect-providers --output text
+          echo "--- Ziel: S3"; z s3 ls
+          echo "--- Ziel: SES Frankfurt"; z sesv2 get-account --region eu-central-1 --query "{Prod:ProductionAccessEnabled,Sending:SendingEnabled}" --output json
+          echo "--- Quelle: OIDC-Provider und Rollen, die ihn nutzen"
+          aws iam list-open-id-connect-providers --output text
+          for r in $(aws iam list-roles --query "Roles[?contains(to_string(AssumeRolePolicyDocument), 'token.actions.githubusercontent.com')].RoleName" --output text); do echo "Rolle mit GitHub-OIDC: $r"; done
+          echo "--- Quelle: Bootstrap-Stack"
+          for R in eu-central-2 eu-central-1 us-east-1; do aws cloudformation list-stacks --region $R --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE --query "StackSummaries[?contains(StackName,'stweg')].[StackName]" --output text | sed "s/^/$R: /"; done
