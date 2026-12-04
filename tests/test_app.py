@@ -134,9 +134,9 @@ def test_archive_year_periods(env):
 
 def _three_owners(app):
     p = json.loads(json.dumps(SAMPLE))
-    p["owners"] = [dict(p["owners"][0], id="E1", kurz="Muster, Anna", wq=0.6),
-                   dict(p["owners"][1], id="E2", kurz="Beispiel, Ben", wq=0.25),
-                   dict(p["owners"][1], id="E3", kurz="Dritt, Cleo", wq=0.15)]
+    p["owners"] = [dict(p["owners"][0], id="E1", kurz="Muster, Anna", wq=0.6, einheiten=[1]),
+                   dict(p["owners"][1], id="E2", kurz="Beispiel, Ben", wq=0.25, einheiten=[2]),
+                   dict(p["owners"][1], id="E3", kurz="Dritt, Cleo", wq=0.15, einheiten=[3])]
     p["bank"] = {"ef": 50000, "efDatum": "2026-12-31"}
     app.put_json("data/periods/II-2026.json", p)
 
@@ -161,6 +161,13 @@ def test_projekt_split_and_tally(env):
     assert t["stand"] == "offen"
     t = app.tally({"regel": "einstimmig"}, owners, v(E1="ja", E2="ja", E3="ja"))
     assert t["stand"] == "angenommen" and t["zirkular"]
+    # Stimmrecht pro Wohnung: E1 mit zwei Wohnungen hat zwei Stimmen
+    two = [dict(owners[0], stimmen=2), owners[1], owners[2]]
+    t = app.tally({"regel": "einfach"}, two, v(E1="ja", E2="nein", E3="nein"))
+    assert t["n"] == 4 and t["stimmen"]["ja"] == 2 and t["stand"] == "angenommen"     # 2:2, Wertquoten 60 % entscheiden
+    assert "Wertquoten" in t["hinweis"]
+    t = app.tally({"regel": "einfach"}, two, v(E1="nein", E2="ja", E3="ja"))
+    assert t["stand"] == "abgelehnt"                                                   # 2:2, Ja nur 40 % Wertquote
 
 
 def test_projekt_flow(env):

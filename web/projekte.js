@@ -19,7 +19,7 @@ const offerSel = p => Q.sel[p.id] || p.angebote.find(a => a.empfohlen)?.id || p.
 
 function statusPill(p) {
   const t = p.tally;
-  if (p.status === 'abgeschlossen') return `<span class="pill${t.stand === 'angenommen' ? ' okp' : ' prov'}">Abgeschlossen · ${t.stand === 'angenommen' ? 'angenommen' : 'nicht angenommen'}</span>`;
+  if (p.status === 'abgeschlossen') return `<span class="pill${t.stand === 'angenommen' ? ' okp' : ' prov'}">Abgeschlossen · ${t.stand === 'angenommen' ? 'angenommen' : t.stand === 'stichentscheid' ? 'Stichentscheid der Verwaltung' : 'nicht angenommen'}</span>`;
   if (p.status === 'offen') return `<span class="pill prov">${p.fristVorbei ? 'Frist abgelaufen' : 'Abstimmung offen bis ' + esc(dmy(p.frist))}</span>`;
   return '<span class="pill">Entwurf · nur für die Verwaltung sichtbar</span>';
 }
@@ -95,15 +95,18 @@ function voteBox(p, me) {
   const mine = p.meineStimme?.stimme, canVote = open && P.isOwner() && Q.data.owners.some(o => o.id === me);
   const needK = t.regel === 'einstimmig' ? 1 : 0.5, needW = t.regel === 'doppelt' ? 0.5 : null;
   let h = `<div class="vote"><div class="grid2"><div>
-    <h3>Abstimmung</h3><p class="note">Erforderlich: ${esc(t.regelText)}. Massgebend sind alle ${n} Eigentümer, nicht nur die abgegebenen Stimmen.</p>
-    ${bar('Ja-Stimmen nach Köpfen', st.ja / n, needK, `${st.ja} von ${n}`)}
+    <h3>Abstimmung</h3><p class="note">Erforderlich: ${esc(t.regelText)}. Gemäss Reglement hat jede Wohnung eine Stimme (${n} Stimmen). Massgebend sind alle Wohnungen, nicht nur die abgegebenen Stimmen.</p>
+    ${bar('Ja-Stimmen nach Wohnungen', st.ja / n, needK, `${st.ja} von ${n}`)}
     ${needW != null ? bar('Ja-Stimmen nach Wertquoten', t.wq.ja, needW, pct(t.wq.ja)) : ''}
-    <p class="tally-line">${st.ja} Ja · ${st.nein} Nein · ${st.enthaltung} Enthaltung · ${t.offen} ausstehend</p>
+    <p class="tally-line">Stimmen: ${st.ja} Ja · ${st.nein} Nein · ${st.enthaltung} Enthaltung · ${t.offen} ausstehend</p>
     <p class="state ${t.stand === 'angenommen' ? 'ok' : t.stand === 'abgelehnt' ? 'bad' : 'open'}">${
-      p.status === 'abgeschlossen' ? (t.stand === 'angenommen' ? 'Antrag angenommen' : 'Antrag nicht angenommen') + (t.am ? ` (abgeschlossen am ${esc(dmy(t.am))})` : '')
-      : t.stand === 'angenommen' ? 'Die erforderliche Mehrheit ist erreicht.' : t.stand === 'abgelehnt' ? 'Die erforderliche Mehrheit kann nicht mehr erreicht werden.' : 'Die erforderliche Mehrheit ist noch nicht erreicht.'}</p>
-    <p class="note">${t.zirkular ? 'Alle Eigentümer haben zugestimmt: Der Beschluss gilt als schriftlicher Beschluss (Zirkularbeschluss).'
-      : 'Ein Beschluss ausserhalb der Versammlung ist nur gültig, wenn alle Eigentümer zustimmen (Art. 712m Abs. 2 i.V.m. Art. 66 Abs. 2 ZGB). Ohne Einstimmigkeit gilt das Resultat als Meinungsbild; der Beschluss wird dann an der Versammlung gefasst.'}</p>
+      p.status === 'abgeschlossen' ? (t.stand === 'angenommen' ? 'Antrag angenommen' : t.stand === 'stichentscheid' ? 'Stimmengleichheit: Stichentscheid der Verwaltung' : 'Antrag nicht angenommen') + (t.am ? ` (abgeschlossen am ${esc(dmy(t.am))})` : '')
+      : t.stand === 'stichentscheid' ? 'Stimmengleichheit auch nach Wertquoten: Stichentscheid der Verwaltung.' : t.stand === 'angenommen' ? 'Die erforderliche Mehrheit ist erreicht.' : t.stand === 'abgelehnt' ? 'Die erforderliche Mehrheit kann nicht mehr erreicht werden.' : 'Die erforderliche Mehrheit ist noch nicht erreicht.'}</p>
+    ${t.hinweis ? `<p class="note"><b>${esc(t.hinweis)}</b> (Reglement: bei Stimmengleichheit entscheidet das Mehr nach Wertquoten, danach der Stichentscheid der Verwaltung.)</p>` : ''}
+    <p class="note">${t.zirkular ? 'Alle Eigentümer haben zugestimmt: Gemäss Reglement kann die Versammlung dazu ausbleiben, der Beschluss ist gefasst.'
+      : 'Gemäss Reglement ersetzt die Abstimmung im Portal die Versammlung nur, wenn alle Eigentümer dem Antrag zustimmen (ebenso Art. 712m Abs. 2 i.V.m. Art. 66 Abs. 2 ZGB). Sonst gilt das Resultat als Meinungsbild, und der Beschluss wird an der Versammlung gefasst.'}</p>
+    ${p.splits && p.ef ? '<p class="note">Entnahmen aus dem Erneuerungsfonds brauchen einen Beschluss der Versammlung oder die Zustimmung aller (Reglement § 12 Abs. 2).</p>' : ''}
+    ${p.inKompetenz ? '<p class="note">Der Antrag liegt mit höchstens CHF 5\'000 in der Kompetenz der Verwaltung (Reglement § 16 Abs. 2). Die Abstimmung dient hier als Meinungsbild.</p>' : ''}
    </div><div>`;
   if (canVote) {
     h += `<div class="letter"><h3>Ihre Stimme</h3>${mine ? `<p class="note">Sie haben am ${esc(dmy(p.meineStimme.zeit))} mit <b>${VOTE[mine]}</b> gestimmt. Bis zum Ende der Frist können Sie Ihre Stimme ändern.</p>` : `<p class="note">Bitte bis am ${esc(dmy(p.frist))} abstimmen.</p>`}
@@ -115,7 +118,7 @@ function voteBox(p, me) {
   }
   const names = Q.data.owners.map(o => {
     const v = p.stimmen?.[o.id];
-    return `<tr><td>${esc(o.kurz)}</td><td>${v ? `<b>${VOTE[v.stimme]}</b>${v.kommentar ? `<br><span class="note">${esc(v.kommentar)}</span>` : ''}` : p.abgestimmt.includes(o.id) ? '<span class="state ok">abgestimmt</span>' : '<span class="note">ausstehend</span>'}</td></tr>`;
+    return `<tr><td>${esc(o.kurz)}${o.stimmen > 1 ? ` <span class="note">(${o.stimmen} Wohnungen, ${o.stimmen} Stimmen)</span>` : ''}</td><td>${v ? `<b>${VOTE[v.stimme]}</b>${v.kommentar ? `<br><span class="note">${esc(v.kommentar)}</span>` : ''}` : p.abgestimmt.includes(o.id) ? '<span class="state ok">abgestimmt</span>' : '<span class="note">ausstehend</span>'}</td></tr>`;
   }).join('');
   h += `<h3 style="margin-top:18px">${p.stimmen ? 'Stimmen' : 'Stimmabgabe'}</h3><table class="data"><tbody>${names}</tbody></table>
     ${p.stimmen || p.status === 'abgeschlossen' ? '' : '<p class="note">Wie jemand gestimmt hat, wird nach Abschluss der Abstimmung angezeigt.</p>'}
@@ -149,6 +152,7 @@ function editor(p) {
     <div><label for="fRegel">Erforderliche Mehrheit</label><select id="fRegel">${opt(d.regeln, p.regel || DEF_REGEL[p.kategorie || 'nuetzlich'])}</select></div>
     <div><label for="fFrist">Abstimmen bis</label><input type="date" id="fFrist" value="${esc(p.frist || '')}"></div>
    </div>
+   <p class="note">Stimmrecht pro Wohnung (Reglement). Mehrheiten für bauliche Massnahmen nach ZGB: notwendig (Art. 647c) einfaches Mehr, nützlich (Art. 647d) doppeltes Mehr, luxuriös (Art. 647e) Einstimmigkeit. Bis CHF 5'000 entscheidet die Verwaltung (§ 16 Abs. 2).</p>
    <h3 style="margin-top:22px">Angebote</h3>
    <p class="note">Das markierte Angebot ist der Antrag, über den abgestimmt wird.</p>
    <div id="fOffers">${(p.angebote?.length ? p.angebote : [{empfohlen: true}]).map(offerRow).join('')}</div>

@@ -345,9 +345,12 @@ KATEGORIEN = {"notwendig": "Notwendige bauliche Massnahme (Art. 647c ZGB)",
               "luxurioes": "Luxuriöse bauliche Massnahme (Art. 647e ZGB)",
               "verwaltung": "Wichtigere Verwaltungshandlung (Art. 647b ZGB)",
               "andere": "Anderer Beschluss"}
-REGELN = {"einfach": "Mehrheit aller Eigentümer (nach Köpfen)",
-          "doppelt": "Mehrheit aller Eigentümer, die zugleich mehr als die Hälfte der Wertquoten vertritt",
+# Reglement: «Jeder Stockwerkeigentümer besitzt pro Wohnung ein Stimmrecht»; bei Stimmengleichheit
+# entscheiden die Wertquoten, danach der Stichentscheid der Verwaltung.
+REGELN = {"einfach": "Mehrheit aller Wohnungsstimmen",
+          "doppelt": "Mehrheit aller Wohnungsstimmen, die zugleich mehr als die Hälfte der Wertquoten vertritt",
           "einstimmig": "Zustimmung aller Eigentümer"}
+KOMPETENZ_VERWALTUNG = 5000.0  # Reglement § 16 Abs. 2
 STIMMEN = ("ja", "nein", "enthaltung")
 
 
@@ -365,7 +368,8 @@ def current_owners():
     if not docs:
         raise HttpError(409, "Keine aktuelle Abrechnungsperiode mit Eigentümern vorhanden")
     d = docs[-1]
-    return [{"id": o["id"], "kurz": o["kurz"], "wq": float(o["wq"])} for o in d["owners"]], d
+    return [{"id": o["id"], "kurz": o["kurz"], "wq": float(o["wq"]), "stimmen": max(1, len(o.get("einheiten") or [1]))}
+            for o in d["owners"]], d
 
 
 def r2(v):
@@ -408,32 +412,44 @@ def load_votes(pid):
 
 
 def tally(proj, owners, votes):
-    n = len(owners)
+    """Zählt nach Wohnungsstimmen (ein Stimmrecht pro Wohnung) und Wertquoten, Basis: alle Wohnungen."""
+    n = sum(o.get("stimmen", 1) for o in owners)
     sw = sum(o["wq"] for o in owners) or 1
     cnt = {k: 0 for k in STIMMEN}
     wq = {k: 0.0 for k in STIMMEN}
     for o in owners:
         st = (votes.get(o["id"]) or {}).get("stimme")
         if st in cnt:
-            cnt[st] += 1
+            cnt[st] += o.get("stimmen", 1)
             wq[st] += o["wq"] / sw
     offen = n - sum(cnt.values())
+    wq_offen = max(0.0, 1 - sum(wq.values()))
     regel = proj.get("regel", "einfach")
+    hinweis = ""
+    # Stimmengleichheit (alle haben abgestimmt, Ja = Nein): Wertquoten entscheiden, dann Stichentscheid
+    gleich = offen == 0 and cnt["ja"] == cnt["nein"] and cnt["ja"] > 0
     kopf = cnt["ja"] > n / 2
+    if gleich and regel != "einstimmig":
+        if abs(wq["ja"] - wq["nein"]) < 1e-9:
+            hinweis = "Stimmengleichheit auch nach Wertquoten: Stichentscheid der Verwaltung."
+        else:
+            kopf = wq["ja"] > wq["nein"]
+            hinweis = "Stimmengleichheit: entschieden nach Wertquoten."
     quote = wq["ja"] > 0.5
     if regel == "einstimmig":
         ok = cnt["ja"] == n
         moeglich = cnt["nein"] == 0 and cnt["enthaltung"] == 0
     elif regel == "doppelt":
         ok = kopf and quote
-        moeglich = (cnt["ja"] + offen) > n / 2 and (wq["ja"] + (1 - wq["ja"] - wq["nein"] - wq["enthaltung"])) > 0.5
+        moeglich = (cnt["ja"] + offen) >= n / 2 and (wq["ja"] + wq_offen) > 0.5
     else:
         ok = kopf
-        moeglich = (cnt["ja"] + offen) > n / 2
-    stand = "angenommen" if ok else ("abgelehnt" if not moeglich else "offen")
+        moeglich = (cnt["ja"] + offen) >= n / 2
+    stand = "angenommen" if ok else ("stichentscheid" if hinweis.startswith("Stimmengleichheit auch") else
+                                     "abgelehnt" if not moeglich or offen == 0 else "offen")
     return {"n": n, "abgegeben": n - offen, "offen": offen, "stimmen": cnt,
             "wq": {k: round(v, 4) for k, v in wq.items()}, "regel": regel, "regelText": REGELN.get(regel, ""),
-            "mehrheit": ok, "stand": stand,
+            "mehrheit": ok, "stand": stand, "hinweis": hinweis,
             "zirkular": cnt["ja"] == n}
 
 
@@ -526,6 +542,8 @@ def project_view(proj, owners, user, admin):
     closed = proj.get("status") == "abgeschlossen"
     v = dict(proj)
     v["kategorieText"] = KATEGORIEN.get(proj.get("kategorie"), "")
+    a = chosen_offer(proj)
+    v["inKompetenz"] = bool(a) and a["betrag"] <= KOMPETENZ_VERWALTUNG
     v["fristVorbei"] = frist_vorbei(proj)
     v["splits"] = {a["id"]: split_costs(proj, owners, a["betrag"]) for a in proj.get("angebote", [])}
     v["tally"] = proj.get("ergebnis") if closed and proj.get("ergebnis") else t
@@ -550,7 +568,7 @@ def project_mail(proj, owners, o, art):
         st = t.get("stimmen", {})
         parts.append(f"<p>Die Abstimmung über <b>{e(proj['titel'])}</b> ist abgeschlossen: "
                      f"{st.get('ja', 0)} Ja, {st.get('nein', 0)} Nein, {st.get('enthaltung', 0)} Enthaltungen "
-                     f"({t.get('abgegeben', 0)} von {t.get('n', 0)} Eigentümern).</p>")
+                     f"({t.get('abgegeben', 0)} von {t.get('n', 0)} Wohnungsstimmen).</p>")
         parts.append("<p><b>" + ("Der Antrag ist angenommen." if t.get("stand") == "angenommen" else "Der Antrag ist nicht angenommen.") + "</b></p>")
     else:
         parts.append(f"<p>Im Portal liegt ein Investitionsantrag zur Abstimmung bereit: <b>{e(proj['titel'])}</b>.</p>")
@@ -774,7 +792,8 @@ def route(method, path, event):
             if proj.get("status") != "offen":
                 raise HttpError(409, "Nur offene Abstimmungen können abgeschlossen werden")
             res = tally(proj, owners, load_votes(proj["id"]))
-            res["stand"] = "angenommen" if res["mehrheit"] else "abgelehnt"
+            if res["stand"] != "stichentscheid":
+                res["stand"] = "angenommen" if res["mehrheit"] else "abgelehnt"
             res["am"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             res["owners"] = owners
             proj["ergebnis"] = res
