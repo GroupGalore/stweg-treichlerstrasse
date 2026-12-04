@@ -98,3 +98,22 @@ label.chk{color:var(--ink)}
 code{font-size:13px;overflow-wrap:anywhere}
 nav.tabs a{display:inline-flex;align-items:center}
 [hidden]{display:none!important}
+
+/* Investitionsentscheide */
+.proj-tabs{margin-bottom:20px}
+.proj{display:grid;gap:clamp(20px,3vw,36px)}
+.proj-head h2{margin:10px 0 6px;font-size:clamp(26px,3.4vw,38px)}
+.proj-desc p{margin:0 0 10px;max-width:68ch}
+.pill.okp{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.vote{border-top:1px solid var(--rule);padding-top:clamp(18px,2.5vw,28px)}
+.vbar{margin:14px 0}.vlab{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+.vbar .track{height:14px}.vbar .track b{top:-5px;bottom:-5px}
+.tally-line{font-weight:600;margin:14px 0 4px}
+.admin-bar{background:var(--blue3);border:1px solid var(--rule);border-radius:12px;padding:16px clamp(16px,2.5vw,24px)}
+.admin-bar h3{margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}
+.offer{display:grid;grid-template-columns:7em minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:0 12px;align-items:end;padding:10px 0 14px;border-bottom:1px solid var(--rule)}
+.offer .off-wide{grid-column:2/-1}.offer .off-pick{align-self:center}
+.offer input[type=file]{font-size:14px;max-width:100%}
+input[type=date]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);width:100%}
+@media(max-width:700px){.grid3{grid-template-columns:minmax(0,1fr)}.offer{grid-template-columns:minmax(0,1fr)}.offer .off-wide{grid-column:auto}}

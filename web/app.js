@@ -90,10 +90,10 @@ async function api(path, opts = {}) {
 }
 
 /* ---------------- Navigation ---------------- */
-const VIEWS = {abrechnung: 'vAbr', haus: 'vHaus', verwaltung: 'vAdm'};
+const VIEWS = {abrechnung: 'vAbr', projekte: 'vProj', haus: 'vHaus', verwaltung: 'vAdm'};
 function allowedViews() {
   const v = [];
-  if (isAdmin() || isOwner()) v.push(['abrechnung', 'Abrechnungen']);
+  if (isAdmin() || isOwner()) v.push(['abrechnung', 'Abrechnungen'], ['projekte', 'Investitionen']);
   v.push(['haus', 'Haus-Infos']);
   if (isAdmin()) v.push(['verwaltung', 'Verwaltung']);
   return v;
@@ -108,10 +108,11 @@ function show(view) {
   S.view = ok.includes(view) ? view : ok[0];
   if (location.hash.slice(1) !== S.view) history.replaceState(null, '', '#' + S.view);
   for (const [k, id] of Object.entries(VIEWS)) $(id).hidden = k !== S.view;
-  const withPeriods = S.view !== 'haus' && Object.keys(S.periods).length;
+  const withPeriods = !['haus', 'projekte'].includes(S.view) && Object.keys(S.periods).length;
   $('lead').hidden = !withPeriods; $('tabs').hidden = !withPeriods;
   renderNav();
-  if (S.view === 'haus') renderHaus();
+  if (S.view === 'projekte') { $('title').textContent = 'Investitionsentscheide'; $('sub').textContent = 'Projekte, Angebote und Ihr Kostenanteil – und Ihre Stimme dazu.'; window.renderProjekte?.(); }
+  else if (S.view === 'haus') renderHaus();
   else if (cur()) renderAll();
   if (S.view === 'verwaltung') loadAdmin();
 }
@@ -351,7 +352,7 @@ $('houseForm').addEventListener('submit', async ev => {
 
 /* ---------------- Start ---------------- */
 function showLogin() {
-  for (const id of ['vAbr', 'vHaus', 'vAdm', 'lead', 'nav', 'subbar']) $(id).hidden = true;
+  for (const id of ['vAbr', 'vProj', 'vHaus', 'vAdm', 'lead', 'nav', 'subbar']) $(id).hidden = true;
   $('title').textContent = 'Portal Treichlerstrasse 2'; $('sub').textContent = 'Für Eigentümer, Mieterinnen und Mieter sowie die Verwaltung.';
   $('login').hidden = false;
 }
@@ -373,6 +374,7 @@ async function start() {
     else if (e.status !== 401) $('sub').textContent = 'Die Daten konnten nicht geladen werden. Bitte später erneut versuchen.';
   }
 }
+window.PORTAL = {$, esc, chf, pct, dmy, api, isAdmin, isOwner};
 if (!CFG.apiUrl || !CFG.clientId) { $('sub').textContent = 'Konfiguration fehlt (config.js).'; }
 else refresh().then(ok => ok ? start() : showLogin());
 }

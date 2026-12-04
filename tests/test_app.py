@@ -130,3 +130,75 @@ def test_archive_year_periods(env):
     s, b = call(app, "POST", "/api/admin/send", ["verwaltung"], body={"per": "2023", "owners": ["E1"]})
     assert s == 400 and not sent
     assert call(app, "POST", "/api/admin/preview", ["verwaltung"], body={"per": "2023", "owner": "E1"})[0] == 400
+
+
+def _three_owners(app):
+    p = json.loads(json.dumps(SAMPLE))
+    p["owners"] = [dict(p["owners"][0], id="E1", kurz="Muster, Anna", wq=0.6),
+                   dict(p["owners"][1], id="E2", kurz="Beispiel, Ben", wq=0.25),
+                   dict(p["owners"][1], id="E3", kurz="Dritt, Cleo", wq=0.15)]
+    p["bank"] = {"ef": 50000, "efDatum": "2026-12-31"}
+    app.put_json("data/periods/II-2026.json", p)
+
+
+def test_projekt_split_and_tally(env):
+    app, _ = env
+    _three_owners(app)
+    owners, _ = app.current_owners()
+    sp = app.split_costs({"ef": 4000, "schluessel": "gleich"}, owners, 10000)
+    assert sp["ef"] == 4000 and sp["rest"] == 6000
+    assert [r["ef"] for r in sp["rows"]] == [2400, 1000, 600]          # EF immer nach Wertquote
+    assert [r["rest"] for r in sp["rows"]] == [2000, 2000, 2000]
+    assert sum(r["total"] for r in sp["rows"]) == 10000
+    sp = app.split_costs({"ef": 20000}, owners, 10000)                 # Entnahme hoechstens Kosten
+    assert sp["ef"] == 10000 and sp["rest"] == 0
+    v = lambda **k: {o: {"stimme": s} for o, s in k.items()}
+    t = app.tally({"regel": "einfach"}, owners, v(E2="ja", E3="ja", E1="nein"))
+    assert t["stand"] == "angenommen" and not t["zirkular"]
+    t = app.tally({"regel": "doppelt"}, owners, v(E2="ja", E3="ja", E1="nein"))
+    assert t["stand"] == "abgelehnt"                                   # 2 von 3 Koepfen, aber nur 40 % Wertquote
+    t = app.tally({"regel": "doppelt"}, owners, v(E1="ja"))
+    assert t["stand"] == "offen"
+    t = app.tally({"regel": "einstimmig"}, owners, v(E1="ja", E2="ja", E3="ja"))
+    assert t["stand"] == "angenommen" and t["zirkular"]
+
+
+def test_projekt_flow(env):
+    app, sent = env
+    _three_owners(app)
+    adm = lambda m, p, b=None: call(app, m, p, ["verwaltung"], email="v@example.ch", body=b)
+    s, p = adm("POST", "/api/admin/projekte", {"titel": "Dachsanierung", "kategorie": "nuetzlich", "regel": "doppelt",
+                                               "ef": 1000, "angebote": [{"firma": "A AG", "betrag": 9000}, {"firma": "B AG", "betrag": 7000, "empfohlen": True}]})
+    assert s == 200 and p["status"] == "entwurf" and [a["id"] for a in p["angebote"]] == ["a1", "a2"]
+    pid = p["id"]
+    assert call(app, "GET", "/api/projekte", ["eigentuemer"], owner="E1")[1]["projekte"] == []   # Entwurf unsichtbar
+    assert call(app, "GET", "/api/projekte", ["mieter"])[0] == 403
+    assert adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "offen"})[0] == 400  # keine Frist
+    p["frist"] = "2999-01-31"
+    assert adm("POST", "/api/admin/projekte", p)[0] == 200
+    assert adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "offen"})[1]["status"] == "offen"
+    up = adm("POST", "/api/admin/upload-url", {"name": f"proj-{pid}-a2.pdf"})[1]
+    assert up["key"] == f"projekte/{pid}/a2.pdf"
+    # Abstimmen
+    vote = lambda o, st: call(app, "POST", f"/api/projekte/{pid}/stimme", ["eigentuemer"], owner=o, body={"stimme": st})
+    assert vote("E1", "vielleicht")[0] == 400
+    assert call(app, "POST", f"/api/projekte/{pid}/stimme", ["mieter"], body={"stimme": "ja"})[0] == 403
+    s, v = vote("E1", "nein")
+    assert s == 200 and v["meineStimme"]["stimme"] == "nein" and "stimmen" not in v   # Einzelstimmen erst nach Abschluss
+    s, v = vote("E1", "ja")                                                          # Stimme aendern
+    assert v["tally"]["stimmen"]["ja"] == 1 and v["tally"]["abgegeben"] == 1
+    vote("E2", "nein")
+    # Kosten aendern geht nicht mehr, Beschreibung schon
+    p2 = dict(p, beschreibung="Neu")
+    assert adm("POST", "/api/admin/projekte", dict(p2, ef=0))[0] == 409
+    assert adm("POST", "/api/admin/projekte", p2)[0] == 200
+    app.put_json("data/contacts.json", {k: {"email": f"{k}@example.ch"} for k in ("E1", "E2", "E3")})
+    s, r = adm("POST", "/api/admin/projekte/mail", {"id": pid, "art": "erinnerung"})
+    assert s == 200 and [x["owner"] for x in r["results"]] == ["E3"]
+    assert "Ihr Anteil" in sent[-1][2]
+    s, p = adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "abgeschlossen"})
+    assert p["tally"]["stand"] == "abgelehnt"           # 60 % Wertquote, aber nur 1 von 3 Koepfen (doppeltes Mehr)
+    assert vote("E3", "ja")[0] == 409                                                # geschlossen
+    o = call(app, "GET", "/api/projekte", ["eigentuemer"], owner="E2")[1]["projekte"][0]
+    assert o["stimmen"]["E1"]["stimme"] == "ja"
+    assert adm("DELETE", "/api/admin/projekte", {"id": pid})[0] == 409

@@ -330,7 +330,239 @@ def upload_key(name):
     m = re.match(rf"^rg-({PER})-(E\d{{1,3}})\.pdf$", name)
     if m:
         return f"pdf/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
+    m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2})\.pdf$", name)
+    if m:
+        return f"projekte/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
     raise HttpError(400, f"Dateiname nicht erkannt: {name}")
+
+
+
+# ------------------------------------------------------------------ Investitionsentscheide
+PID_RE = re.compile(r"^p[0-9a-f]{8}$")
+AID_RE = re.compile(r"^a\d{1,2}$")
+KATEGORIEN = {"notwendig": "Notwendige bauliche Massnahme (Art. 647c ZGB)",
+              "nuetzlich": "Nützliche bauliche Massnahme (Art. 647d ZGB)",
+              "luxurioes": "Luxuriöse bauliche Massnahme (Art. 647e ZGB)",
+              "verwaltung": "Wichtigere Verwaltungshandlung (Art. 647b ZGB)",
+              "andere": "Anderer Beschluss"}
+REGELN = {"einfach": "Mehrheit aller Eigentümer (nach Köpfen)",
+          "doppelt": "Mehrheit aller Eigentümer, die zugleich mehr als die Hälfte der Wertquoten vertritt",
+          "einstimmig": "Zustimmung aller Eigentümer"}
+STIMMEN = ("ja", "nein", "enthaltung")
+
+
+def now_ch():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Zurich"))
+    except Exception:
+        return datetime.now(timezone.utc) + timedelta(hours=1)
+
+
+def current_owners():
+    """Eigentümer und Wertquoten aus der neuesten laufenden (nicht archivierten) Periode."""
+    docs = [d for d in list_periods() if d.get("status") != "archiv"]
+    if not docs:
+        raise HttpError(409, "Keine aktuelle Abrechnungsperiode mit Eigentümern vorhanden")
+    d = docs[-1]
+    return [{"id": o["id"], "kurz": o["kurz"], "wq": float(o["wq"])} for o in d["owners"]], d
+
+
+def r2(v):
+    return round(float(v) + 1e-9, 2)
+
+
+def split_costs(proj, owners, betrag):
+    """Verteilt Kosten: EF-Entnahme nach Wertquote, Rest nach gewähltem Schlüssel."""
+    betrag = float(betrag or 0)
+    ef = min(float(proj.get("ef") or 0), betrag)
+    rest = betrag - ef
+    sw = sum(o["wq"] for o in owners) or 1
+    key = proj.get("schluessel", "wertquote")
+    ind = proj.get("individuell") or {}
+    rows = []
+    for o in owners:
+        if key == "gleich":
+            f = 1 / len(owners)
+        elif key == "individuell":
+            f = float(ind.get(o["id"], 0)) / 100
+        else:
+            f = o["wq"] / sw
+        rows.append({"id": o["id"], "kurz": o["kurz"], "wq": o["wq"], "faktor": round(f, 6),
+                     "ef": r2(ef * o["wq"] / sw), "rest": r2(rest * f)})
+    for r in rows:
+        r["total"] = r2(r["ef"] + r["rest"])
+    return {"betrag": r2(betrag), "ef": r2(ef), "rest": r2(rest), "rows": rows}
+
+
+def load_votes(pid):
+    out = {}
+    pag = s3().get_paginator("list_objects_v2")
+    for page in pag.paginate(Bucket=BUCKET, Prefix=f"data/votes/{pid}/"):
+        for o in page.get("Contents", []):
+            oid = o["Key"].rsplit("/", 1)[-1][:-5]
+            v = get_json(o["Key"])
+            if v and OWNER_RE.match(oid):
+                out[oid] = v
+    return out
+
+
+def tally(proj, owners, votes):
+    n = len(owners)
+    sw = sum(o["wq"] for o in owners) or 1
+    cnt = {k: 0 for k in STIMMEN}
+    wq = {k: 0.0 for k in STIMMEN}
+    for o in owners:
+        st = (votes.get(o["id"]) or {}).get("stimme")
+        if st in cnt:
+            cnt[st] += 1
+            wq[st] += o["wq"] / sw
+    offen = n - sum(cnt.values())
+    regel = proj.get("regel", "einfach")
+    kopf = cnt["ja"] > n / 2
+    quote = wq["ja"] > 0.5
+    if regel == "einstimmig":
+        ok = cnt["ja"] == n
+        moeglich = cnt["nein"] == 0 and cnt["enthaltung"] == 0
+    elif regel == "doppelt":
+        ok = kopf and quote
+        moeglich = (cnt["ja"] + offen) > n / 2 and (wq["ja"] + (1 - wq["ja"] - wq["nein"] - wq["enthaltung"])) > 0.5
+    else:
+        ok = kopf
+        moeglich = (cnt["ja"] + offen) > n / 2
+    stand = "angenommen" if ok else ("abgelehnt" if not moeglich else "offen")
+    return {"n": n, "abgegeben": n - offen, "offen": offen, "stimmen": cnt,
+            "wq": {k: round(v, 4) for k, v in wq.items()}, "regel": regel, "regelText": REGELN.get(regel, ""),
+            "mehrheit": ok, "stand": stand,
+            "zirkular": cnt["ja"] == n}
+
+
+def frist_vorbei(proj):
+    f = proj.get("frist")
+    return bool(f) and now_ch().date().isoformat() > f
+
+
+def load_projects():
+    return get_json("data/projekte.json", {"projekte": []})["projekte"]
+
+
+def save_projects(lst):
+    put_json("data/projekte.json", {"projekte": lst})
+
+
+def find_project(lst, pid):
+    if not PID_RE.match(pid or ""):
+        raise HttpError(400, "Ungültiges Projekt")
+    for p in lst:
+        if p["id"] == pid:
+            return p
+    raise HttpError(404, "Projekt nicht gefunden")
+
+
+def clean_project(b, old=None):
+    def txt(k, n):
+        v = str(b.get(k, "") or "").strip()
+        if len(v) > n:
+            raise HttpError(400, f"{k} ist zu lang")
+        return v
+    p = dict(old or {})
+    p["titel"] = txt("titel", 160)
+    if not p["titel"]:
+        raise HttpError(400, "Bitte einen Titel angeben")
+    p["beschreibung"] = txt("beschreibung", 20000)
+    p["kategorie"] = b.get("kategorie") if b.get("kategorie") in KATEGORIEN else "andere"
+    p["regel"] = b.get("regel") if b.get("regel") in REGELN else "einfach"
+    f = str(b.get("frist") or "")
+    if f and not re.match(r"^\d{4}-\d{2}-\d{2}$", f):
+        raise HttpError(400, "Ungültige Frist")
+    p["frist"] = f
+    p["schluessel"] = b.get("schluessel") if b.get("schluessel") in ("wertquote", "gleich", "individuell") else "wertquote"
+    p["individuell"] = {}
+    if p["schluessel"] == "individuell":
+        ind = {k: float(v or 0) for k, v in (b.get("individuell") or {}).items() if OWNER_RE.match(k)}
+        if abs(sum(ind.values()) - 100) > 0.05 or any(v < 0 for v in ind.values()):
+            raise HttpError(400, "Der individuelle Schlüssel muss zusammen 100 % ergeben")
+        p["individuell"] = ind
+    try:
+        p["ef"] = max(0.0, float(b.get("ef") or 0))
+    except (TypeError, ValueError):
+        raise HttpError(400, "Ungültige Entnahme aus dem Erneuerungsfonds")
+    ang = []
+    for i, a in enumerate((b.get("angebote") or [])[:10]):
+        aid = a.get("id") if AID_RE.match(str(a.get("id") or "")) else None
+        try:
+            betrag = float(a.get("betrag") or 0)
+        except (TypeError, ValueError):
+            raise HttpError(400, "Ungültiger Angebotsbetrag")
+        ang.append({"id": aid, "firma": str(a.get("firma") or "")[:120].strip(), "betrag": r2(betrag),
+                    "datum": str(a.get("datum") or "")[:10], "notiz": str(a.get("notiz") or "")[:2000].strip(),
+                    "empfohlen": bool(a.get("empfohlen")), "pdf": bool(a.get("pdf"))})
+    used = {a["id"] for a in ang if a["id"]}
+    n = 1
+    for a in ang:
+        if not a["id"]:
+            while f"a{n}" in used:
+                n += 1
+            a["id"] = f"a{n}"
+            used.add(a["id"])
+    if ang and sum(a["empfohlen"] for a in ang) != 1:
+        for a in ang:
+            a["empfohlen"] = False
+        ang[0]["empfohlen"] = True
+    p["angebote"] = ang
+    return p
+
+
+def chosen_offer(proj):
+    return next((a for a in proj.get("angebote", []) if a.get("empfohlen")), None)
+
+
+COST_FIELDS = ("regel", "schluessel", "individuell", "ef", "angebote")
+
+
+def project_view(proj, owners, user, admin):
+    votes = load_votes(proj["id"])
+    t = tally(proj, owners, votes)
+    closed = proj.get("status") == "abgeschlossen"
+    v = dict(proj)
+    v["kategorieText"] = KATEGORIEN.get(proj.get("kategorie"), "")
+    v["fristVorbei"] = frist_vorbei(proj)
+    v["splits"] = {a["id"]: split_costs(proj, owners, a["betrag"]) for a in proj.get("angebote", [])}
+    v["tally"] = proj.get("ergebnis") if closed and proj.get("ergebnis") else t
+    v["abgestimmt"] = sorted(votes)
+    mine = votes.get(user["owner"])
+    v["meineStimme"] = mine
+    if admin or closed:
+        v["stimmen"] = {k: {"stimme": x.get("stimme"), "kommentar": x.get("kommentar", ""), "zeit": x.get("zeit")}
+                        for k, x in votes.items()}
+    return v
+
+
+def project_mail(proj, owners, o, art):
+    a = chosen_offer(proj)
+    sp = split_costs(proj, owners, a["betrag"]) if a else None
+    row = next((r for r in sp["rows"] if r["id"] == o["id"]), None) if sp else None
+    titel = {"eroeffnet": "Abstimmung", "erinnerung": "Erinnerung: Abstimmung", "ergebnis": "Ergebnis der Abstimmung"}[art]
+    subject = f"{titel}: {proj['titel']} (STWEG Treichlerstrasse 2)"
+    parts = [f"<p>Guten Tag {e(o['kurz'])}</p>"]
+    if art == "ergebnis":
+        t = proj.get("ergebnis") or {}
+        st = t.get("stimmen", {})
+        parts.append(f"<p>Die Abstimmung über <b>{e(proj['titel'])}</b> ist abgeschlossen: "
+                     f"{st.get('ja', 0)} Ja, {st.get('nein', 0)} Nein, {st.get('enthaltung', 0)} Enthaltungen "
+                     f"({t.get('abgegeben', 0)} von {t.get('n', 0)} Eigentümern).</p>")
+        parts.append("<p><b>" + ("Der Antrag ist angenommen." if t.get("stand") == "angenommen" else "Der Antrag ist nicht angenommen.") + "</b></p>")
+    else:
+        parts.append(f"<p>Im Portal liegt ein Investitionsantrag zur Abstimmung bereit: <b>{e(proj['titel'])}</b>.</p>")
+        if a and row:
+            parts.append(f"<p>Kosten gemäss empfohlenem Angebot ({e(a['firma'])}): {chf(a['betrag'])}"
+                         + (f", davon {chf(sp['ef'])} aus dem Erneuerungsfonds" if sp["ef"] else "")
+                         + f".<br>Ihr Anteil: <b>{chf(row['total'])}</b>"
+                         + (f" (davon {chf(row['rest'])} zusätzlich zu bezahlen)" if sp["ef"] else "") + ".</p>")
+        if proj.get("frist"):
+            parts.append(f"<p>Bitte stimmen Sie bis am <b>{dmy(proj['frist'])}</b> ab.</p>")
+    parts.append(f'<p><a href="{e(SITE_URL)}/#projekte">Zum Portal</a></p><p>Freundliche Grüsse<br>Die Verwaltung</p>')
+    return subject, "".join(parts)
 
 
 # ------------------------------------------------------------------ routes
@@ -367,6 +599,55 @@ def route(method, path, event):
         url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
             "Bucket": BUCKET, "Key": key, "ResponseContentDisposition": f'attachment; filename="Abrechnung-{per}-{owner}.pdf"'})
         return {"url": url}
+
+
+    # ---------------- Investitionsentscheide (Eigentümer und Verwaltung)
+    if method == "GET" and path == "/api/projekte":
+        need(user, "verwaltung", "eigentuemer")
+        owners, d = current_owners()
+        lst = [p for p in load_projects() if admin or p.get("status") in ("offen", "abgeschlossen")]
+        lst.sort(key=lambda p: ({"offen": 0, "entwurf": 1, "abgeschlossen": 2}.get(p.get("status"), 3), p.get("frist") or "9999", p.get("erstellt", "")))
+        return {"projekte": [project_view(p, owners, user, admin) for p in lst], "owners": owners,
+                "ef": (d.get("bank") or {}).get("ef"), "efDatum": (d.get("bank") or {}).get("efDatum"),
+                "kategorien": KATEGORIEN, "regeln": REGELN, "owner": user["owner"]}
+
+    if method == "GET" and path == "/api/projekt-pdf":
+        need(user, "verwaltung", "eigentuemer")
+        q = event.get("queryStringParameters") or {}
+        proj = find_project(load_projects(), q.get("id", ""))
+        aid = q.get("a", "")
+        if not AID_RE.match(aid) or (not admin and proj.get("status") == "entwurf"):
+            raise HttpError(404, "Nicht gefunden")
+        a = next((x for x in proj.get("angebote", []) if x["id"] == aid), None)
+        key = f"projekte/{proj['id']}/{aid}.pdf"
+        if not a or not exists(key):
+            raise HttpError(404, "Zu diesem Angebot gibt es kein PDF")
+        fn = re.sub(r"[^A-Za-z0-9._-]+", "-", f"Angebot-{a['firma'] or aid}")[:60] + ".pdf"
+        url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
+            "Bucket": BUCKET, "Key": key, "ResponseContentDisposition": f'attachment; filename="{fn}"'})
+        return {"url": url}
+
+    m = re.match(r"^/api/projekte/(p[0-9a-f]{8})/stimme$", path)
+    if method == "POST" and m:
+        need(user, "eigentuemer")
+        if not OWNER_RE.match(user["owner"] or ""):
+            raise HttpError(403, "Ihr Zugang ist keinem Eigentümer zugeordnet")
+        proj = find_project(load_projects(), m.group(1))
+        if proj.get("status") != "offen":
+            raise HttpError(409, "Die Abstimmung ist nicht offen")
+        if frist_vorbei(proj):
+            raise HttpError(409, "Die Abstimmungsfrist ist abgelaufen")
+        owners, _ = current_owners()
+        if user["owner"] not in {o["id"] for o in owners}:
+            raise HttpError(403, "Kein Stimmrecht für diesen Zugang")
+        b = body_of(event)
+        st = b.get("stimme")
+        if st not in STIMMEN:
+            raise HttpError(400, "Bitte Ja, Nein oder Enthaltung wählen")
+        vote = {"stimme": st, "kommentar": str(b.get("kommentar") or "")[:1000].strip(),
+                "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"), "email": user["email"]}
+        put_json(f"data/votes/{proj['id']}/{user['owner']}.json", vote)
+        return project_view(proj, owners, user, admin)
 
     if not path.startswith("/api/admin/"):
         raise HttpError(404, "Unbekannte Adresse")
@@ -446,6 +727,105 @@ def route(method, path, event):
                 results.append({"owner": o["id"], "ok": False, "error": err.response["Error"].get("Message", "SES-Fehler")})
         if not test:
             put_json("data/sendlog.json", log[-1000:])
+        return {"results": results}
+
+
+    if method == "POST" and path == "/api/admin/projekte":
+        lst = load_projects()
+        pid = b.get("id")
+        if pid:
+            old = find_project(lst, pid)
+            new = clean_project(b, old)
+            core = lambda q: [q.get(k) for k in COST_FIELDS[:-1]] + [[(a["id"], a["firma"], a["betrag"], a["empfohlen"]) for a in q.get("angebote", [])]]
+            if old.get("status") != "entwurf" and load_votes(pid) and core(new) != core(old):
+                raise HttpError(409, "Es wurden schon Stimmen abgegeben. Kosten, Angebote und Regeln lassen sich erst nach dem Zurücksetzen der Stimmen ändern.")
+            lst[lst.index(old)] = new
+        else:
+            new = clean_project(b)
+            new.update(id="p" + secrets.token_hex(4), status="entwurf",
+                       erstellt=datetime.now(timezone.utc).isoformat(timespec="seconds"), von=user["email"])
+            lst.append(new)
+        save_projects(lst)
+        owners, _ = current_owners()
+        return project_view(new, owners, user, True)
+
+    if method == "DELETE" and path == "/api/admin/projekte":
+        lst = load_projects()
+        proj = find_project(lst, b.get("id"))
+        if proj.get("status") != "entwurf":
+            raise HttpError(409, "Nur Entwürfe können gelöscht werden")
+        lst.remove(proj)
+        save_projects(lst)
+        return {"ok": True}
+
+    if method == "POST" and path == "/api/admin/projekte/status":
+        lst = load_projects()
+        proj = find_project(lst, b.get("id"))
+        st = b.get("status")
+        owners, _ = current_owners()
+        if st == "offen":
+            if not proj.get("frist"):
+                raise HttpError(400, "Bitte zuerst eine Abstimmungsfrist setzen")
+            if not chosen_offer(proj):
+                raise HttpError(400, "Bitte zuerst mindestens ein Angebot erfassen")
+            proj.pop("ergebnis", None)
+            proj["eroeffnet"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        elif st == "abgeschlossen":
+            if proj.get("status") != "offen":
+                raise HttpError(409, "Nur offene Abstimmungen können abgeschlossen werden")
+            res = tally(proj, owners, load_votes(proj["id"]))
+            res["stand"] = "angenommen" if res["mehrheit"] else "abgelehnt"
+            res["am"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            res["owners"] = owners
+            proj["ergebnis"] = res
+        elif st == "entwurf":
+            if load_votes(proj["id"]):
+                raise HttpError(409, "Es gibt bereits Stimmen. Bitte zuerst die Stimmen zurücksetzen.")
+        else:
+            raise HttpError(400, "Ungültiger Status")
+        proj["status"] = st
+        save_projects(lst)
+        return project_view(proj, owners, user, True)
+
+    if method == "POST" and path == "/api/admin/projekte/reset":
+        lst = load_projects()
+        proj = find_project(lst, b.get("id"))
+        keys = [f"data/votes/{proj['id']}/{k}.json" for k in load_votes(proj["id"])]
+        for k in keys:
+            s3().delete_object(Bucket=BUCKET, Key=k)
+        proj.pop("ergebnis", None)
+        if proj.get("status") == "abgeschlossen":
+            proj["status"] = "offen"
+        save_projects(lst)
+        owners, _ = current_owners()
+        return project_view(proj, owners, user, True)
+
+    if method == "POST" and path == "/api/admin/projekte/mail":
+        proj = find_project(load_projects(), b.get("id"))
+        art = b.get("art")
+        if art not in ("eroeffnet", "erinnerung", "ergebnis"):
+            raise HttpError(400, "Ungültige Mitteilung")
+        if proj.get("status") == "entwurf":
+            raise HttpError(409, "Entwürfe werden nicht verschickt")
+        owners, _ = current_owners()
+        contacts = get_json("data/contacts.json", {})
+        votes = load_votes(proj["id"])
+        test = bool(b.get("test"))
+        targets = owners[:1] if test else [o for o in owners if art != "erinnerung" or o["id"] not in votes]
+        results = []
+        for i, o in enumerate(targets):
+            to = user["email"] if test else contacts.get(o["id"], {}).get("email", "")
+            if not to:
+                results.append({"owner": o["id"], "ok": False, "error": "Keine E-Mail-Adresse"})
+                continue
+            subject, body = project_mail(proj, owners, o, art)
+            try:
+                if i:
+                    time.sleep(1.1)
+                send_mail(to, ("[Test] " if test else "") + subject, body)
+                results.append({"owner": o["id"], "ok": True, "to": to})
+            except ClientError as err:
+                results.append({"owner": o["id"], "ok": False, "error": err.response["Error"].get("Message", "SES-Fehler")})
         return {"results": results}
 
     if method == "POST" and path == "/api/admin/upload-url":
