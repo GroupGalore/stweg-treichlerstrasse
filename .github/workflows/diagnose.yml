@@ -62,6 +62,15 @@ jobs:
       - name: Kosten bisher
         continue-on-error: true
         run: |
-          aws ce get-cost-and-usage --region us-east-1 --time-period Start=2026-11-25,End=$(date -u -d tomorrow +%F) --granularity MONTHLY \
-            --metrics UnblendedCost UsageQuantity --group-by Type=DIMENSION,Key=SERVICE --query "ResultsByTime[].{Zeit:TimePeriod.Start,G:Groups[].[Keys[0],Metrics.UnblendedCost.Amount]}" --output json
-          aws s3 ls --summarize --recursive s3://$(aws cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text) | tail -2
+          echo "Konto: $(aws sts get-caller-identity --query Account --output text)"
+          T="Start=2026-11-01,End=$(date -u -d tomorrow +%F)"
+          echo "--- nach Konto und Dienst"
+          aws ce get-cost-and-usage --region us-east-1 --time-period $T --granularity MONTHLY --metrics UnblendedCost \
+            --group-by Type=DIMENSION,Key=LINKED_ACCOUNT Type=DIMENSION,Key=SERVICE \
+            --query "ResultsByTime[].Groups[?to_number(Metrics.UnblendedCost.Amount)>\`0.001\`].[Keys[0],Keys[1],Metrics.UnblendedCost.Amount]" --output text
+          echo "--- Ressourcen in diesem Konto (Zuerich/Frankfurt)"
+          for R in eu-central-2 eu-central-1; do
+            echo "$R ECS: $(aws ecs list-clusters --region $R --query 'clusterArns' --output text)"
+            echo "$R RDS: $(aws rds describe-db-instances --region $R --query 'DBInstances[].DBInstanceIdentifier' --output text)"
+            echo "$R ELB: $(aws elbv2 describe-load-balancers --region $R --query 'LoadBalancers[].LoadBalancerName' --output text)"
+          done
