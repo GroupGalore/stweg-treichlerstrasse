@@ -209,3 +209,36 @@ def test_projekt_flow(env):
     o = call(app, "GET", "/api/projekte", ["eigentuemer"], owner="E2")[1]["projekte"][0]
     assert o["stimmen"]["E1"]["stimme"] == "ja"
     assert adm("DELETE", "/api/admin/projekte", {"id": pid})[0] == 409
+
+
+def test_projekt_dateien(env):
+    app, _ = env
+    _three_owners(app)
+    adm = lambda m, p, b=None, q=None: call(app, m, p, ["verwaltung"], email="v@example.ch", body=b, query=q)
+    p = adm("POST", "/api/admin/projekte", {"titel": "Lift", "angebote": [{"firma": "A AG", "betrag": 9000}]})[1]
+    pid = p["id"]
+    up = adm("POST", "/api/admin/upload-url", {"name": f"proj-{pid}-a1-d1.jpg"})[1]
+    assert up["key"] == f"projekte/{pid}/a1/d1.jpg" and up["contentType"] == "image/jpeg"
+    assert adm("POST", "/api/admin/upload-url", {"name": f"proj-{pid}-a1-d1.exe"})[0] == 400
+    for k in ("a1/d1.jpg", "a1/d2.pdf"):
+        app.s3().put_object(Bucket="daten", Key=f"projekte/{pid}/{k}", Body=b"x")
+    p["angebote"][0]["dateien"] = [{"id": "d1", "ext": "jpg", "name": "Ansicht.jpg"}, {"id": "d2", "ext": "pdf", "name": "Produktblatt"}]
+    s, v = adm("POST", "/api/admin/projekte", p)
+    assert s == 200 and "thumb" in v["angebote"][0]["dateien"][0] and "thumb" not in v["angebote"][0]["dateien"][1]
+    assert adm("POST", "/api/admin/projekte", dict(p, angebote=[dict(p["angebote"][0], dateien=[{"id": "x", "ext": "pdf"}])]))[0] == 400
+    s, r = adm("GET", "/api/projekt-datei", q={"id": pid, "a": "a1", "d": "d2"})
+    assert s == 200 and "Produktblatt.pdf" in r["url"]
+    # Entwurf: Eigentuemer sehen keine Dateien
+    assert call(app, "GET", "/api/projekt-datei", ["eigentuemer"], owner="E1", query={"id": pid, "a": "a1", "d": "d2"})[0] == 404
+    # Datei entfernen loescht auch das Objekt
+    p["angebote"][0]["dateien"] = p["angebote"][0]["dateien"][:1]
+    adm("POST", "/api/admin/projekte", p)
+    assert not app.exists(f"projekte/{pid}/a1/d2.pdf") and app.exists(f"projekte/{pid}/a1/d1.jpg")
+    # Projekt-Anhaenge
+    assert adm("POST", "/api/admin/upload-url", {"name": f"proj-{pid}-x-d1.png"})[1]["key"] == f"projekte/{pid}/x/d1.png"
+    app.s3().put_object(Bucket="daten", Key=f"projekte/{pid}/x/d1.png", Body=b"x")
+    s, v = adm("POST", "/api/admin/projekte", dict(p, dateien=[{"id": "d1", "ext": "png", "name": "Skizze.png"}]))
+    assert s == 200 and v["dateien"][0]["thumb"]
+    assert adm("GET", "/api/projekt-datei", q={"id": pid, "a": "x", "d": "d1"})[0] == 200
+    adm("POST", "/api/admin/projekte", dict(p, dateien=[]))
+    assert not app.exists(f"projekte/{pid}/x/d1.png")

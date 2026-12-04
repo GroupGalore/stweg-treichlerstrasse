@@ -46,10 +46,11 @@ function card(p, me) {
    <div class="grid2">
     <div>
      <div class="proj-desc">${desc || '<p class="note">Keine Beschreibung.</p>'}</div>
+     ${(p.dateien || []).length ? `<h3 style="margin-top:18px">Unterlagen zum Projekt</h3>${attachments(p, {id: 'x', dateien: p.dateien})}` : ''}
      <h3 style="margin-top:22px">Angebote</h3>
      <div class="scroll"><table class="data stack"><thead><tr><th></th><th>Anbieter</th><th>Datum</th><th class="num">Betrag</th><th></th></tr></thead><tbody>
      ${p.angebote.map(x => `<tr class="${x.id === aid ? 'sel' : ''}"><td><label class="chk" style="min-height:0;margin:0"><input type="radio" name="off-${esc(p.id)}" data-off="${esc(x.id)}" data-pid="${esc(p.id)}" ${x.id === aid ? 'checked' : ''} aria-label="Kostenaufteilung für ${esc(x.firma)} anzeigen"></label></td>
-       <td><b>${esc(x.firma || 'Angebot')}</b>${x.empfohlen ? ' <span class="pill">Antrag</span>' : ''}${x.notiz ? `<br><span class="note">${esc(x.notiz)}</span>` : ''}</td>
+       <td><b>${esc(x.firma || 'Angebot')}</b>${x.empfohlen ? ' <span class="pill">Antrag</span>' : ''}${x.notiz ? `<br><span class="note">${esc(x.notiz)}</span>` : ''}${attachments(p, x)}</td>
        <td>${esc(dmy(x.datum))}</td><td class="num">${chf(x.betrag)}</td>
        <td>${x.pdf ? `<button class="btn" data-pdf="${esc(x.id)}" data-pid="${esc(p.id)}">PDF</button>` : ''}</td></tr>`).join('')}
      </tbody></table></div>
@@ -64,6 +65,13 @@ function card(p, me) {
   return h;
 }
 const d_regel = p => Q.data.regeln[p.regel] || '';
+const ICON = {pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', txt: 'Text', zip: 'ZIP', heic: 'Bild'};
+function attachments(p, x) {
+  const ds = x.dateien || []; if (!ds.length) return '';
+  const imgs = ds.filter(d => d.thumb), docs = ds.filter(d => !d.thumb);
+  return `<div class="att">${imgs.map(d => `<button type="button" class="thumb" data-file="${esc(d.id)}" data-aid="${esc(x.id)}" data-pid="${esc(p.id)}" data-inline="1" title="${esc(d.name)}"><img src="${esc(d.thumb)}" alt="${esc(d.name)}" loading="lazy"></button>`).join('')}
+    ${docs.map(d => `<button type="button" class="filechip" data-file="${esc(d.id)}" data-aid="${esc(x.id)}" data-pid="${esc(p.id)}"><b>${esc(ICON[d.ext] || d.ext.toUpperCase())}</b> ${esc(d.name)}</button>`).join('')}</div>`;
+}
 
 function sumBox(p, a, sp) {
   const ef = Q.data.ef, me = Q.data.owner, mine = sp.rows.find(r => r.id === me);
@@ -147,6 +155,7 @@ function editor(p) {
    ${p.abgestimmt?.length ? '<p class="msg err">Es wurden schon Stimmen abgegeben: Kosten, Angebote und Mehrheitsregel sind gesperrt, bis die Stimmen zurückgesetzt werden.</p>' : ''}
    <label for="fTitel">Titel</label><input type="text" id="fTitel" maxlength="160" required value="${esc(p.titel || '')}">
    <label for="fBeschr">Beschreibung (Ausgangslage, Massnahme, Termine)</label><textarea id="fBeschr" rows="8" maxlength="20000">${esc(p.beschreibung || '')}</textarea>
+   <div id="fProjFiles">${fileBlock(p.dateien, 'Unterlagen zum Projekt (Projektskizzen, Bilder, Pläne)')}</div>
    <div class="grid3">
     <div><label for="fKat">Art der Massnahme</label><select id="fKat">${opt(d.kategorien, p.kategorie || 'nuetzlich')}</select></div>
     <div><label for="fRegel">Erforderliche Mehrheit</label><select id="fRegel">${opt(d.regeln, p.regel || DEF_REGEL[p.kategorie || 'nuetzlich'])}</select></div>
@@ -176,8 +185,32 @@ function offerRow(a) {
    <div><label>Datum</label><input type="date" data-f="datum" value="${esc(a.datum || '')}"></div>
    <div><label>Betrag (CHF)</label><input type="text" inputmode="decimal" data-f="betrag" value="${esc(a.betrag ?? '')}"></div>
    <div class="off-wide"><label>Bemerkung</label><input type="text" data-f="notiz" maxlength="2000" value="${esc(a.notiz || '')}"></div>
-   <div class="off-wide tools"><label class="note" style="margin:0">PDF ${a.pdf ? '(vorhanden, neues ersetzt es)' : ''}</label><input type="file" accept=".pdf,application/pdf" data-f="file"><button class="btn" type="button" data-act="deloffer">Entfernen</button></div>
+   <div class="off-wide tools"><label class="note" style="margin:0">Angebot als PDF ${a.pdf ? '(vorhanden, neues ersetzt es)' : ''}</label><input type="file" accept=".pdf,application/pdf" data-f="file"></div>
+   <div class="off-wide">${fileBlock(a.dateien, 'Weitere Dateien (Produktbeschreibungen, Bilder, Pläne)')}</div>
+   <div class="off-wide tools"><button class="btn" type="button" data-act="deloffer">Angebot entfernen</button></div>
   </div>`;
+}
+const EXT = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'docx', 'xlsx', 'pptx', 'txt', 'zip'], MAXF = 20;
+const ACCEPT = EXT.map(e => '.' + e).join(',');
+function fileBlock(dateien, label) {
+  return `<div class="fblock"><label>${label}</label>
+    <ul class="flist">${(dateien || []).map(d => `<li data-did="${esc(d.id)}" data-ext="${esc(d.ext)}" data-name="${esc(d.name)}"><span>${esc(d.name)}</span><button class="btn" type="button" data-act="deldatei">Entfernen</button></li>`).join('')}</ul>
+    <input type="file" multiple accept="${ACCEPT}" data-f="extra"><span class="note"> PDF, Bilder (JPG, PNG, WebP, HEIC), Word, Excel, PowerPoint, ZIP; höchstens ${MAXF} Dateien</span></div>`;
+}
+const readBlock = el => ({dateien: [...el.querySelectorAll('.flist li')].map(li => ({id: li.dataset.did, ext: li.dataset.ext, name: li.dataset.name})),
+                          extra: [...el.querySelector('[data-f=extra]').files]});
+async function uploadExtra(pid, folder, target, files, msg) {
+  const used = new Set(target.dateien.map(d => d.id));
+  for (const f of files) {
+    let n = 1; while (used.has('d' + n)) n++; const did = 'd' + n; used.add(did);
+    const ext = f.name.split('.').pop().toLowerCase();
+    msg.textContent = `${f.name} wird hochgeladen …`;
+    const j = await P.api('/api/admin/upload-url', {method: 'POST', body: {name: `proj-${pid}-${folder}-${did}.${ext}`}});
+    const r = await fetch(j.url, {method: 'PUT', headers: {'content-type': j.contentType}, body: f});
+    if (!r.ok) throw {message: `Upload von ${f.name} fehlgeschlagen (${r.status})`};
+    target.dateien = [...target.dateien, {id: did, ext, name: f.name}];
+  }
+  return files.length > 0;
 }
 const num = v => { const x = parseFloat(String(v || '').replace(/['’\s]/g, '').replace(',', '.')); return isFinite(x) ? x : 0; };
 
@@ -186,12 +219,19 @@ async function saveForm(form) {
   const offers = [...form.querySelectorAll('.offer')].map(r => ({
     id: r.dataset.aid || null, firma: r.querySelector('[data-f=firma]').value.trim(), datum: r.querySelector('[data-f=datum]').value,
     betrag: num(r.querySelector('[data-f=betrag]').value), notiz: r.querySelector('[data-f=notiz]').value.trim(),
-    empfohlen: r.querySelector('input[type=radio]').checked, pdf: !!r.dataset.haspdf, file: r.querySelector('[data-f=file]').files[0]}))
-    .filter(a => a.firma || a.betrag || a.file);
+    empfohlen: r.querySelector('input[type=radio]').checked, pdf: !!r.dataset.haspdf, file: r.querySelector('[data-f=file]').files[0],
+    ...readBlock(r.querySelector('.fblock'))}))
+    .filter(a => a.firma || a.betrag || a.file || a.extra.length || a.dateien.length);
+  const pf = readBlock($('fProjFiles'));
+  for (const a of [...offers, pf]) {
+    const bad = a.extra.find(f => !EXT.includes(f.name.split('.').pop().toLowerCase()));
+    if (bad) { msg.className = 'msg err'; msg.textContent = `Dateityp nicht erlaubt: ${bad.name}`; return; }
+    if (a.dateien.length + a.extra.length > MAXF) { msg.className = 'msg err'; msg.textContent = `Höchstens ${MAXF} Dateien pro Projekt bzw. Angebot.`; return; }
+  }
   const ind = {}; form.querySelectorAll('[data-ind]').forEach(i => ind[i.dataset.ind] = num(i.value));
   const body = {id: pid === 'neu' ? undefined : pid, titel: $('fTitel').value.trim(), beschreibung: $('fBeschr').value,
     kategorie: $('fKat').value, regel: $('fRegel').value, frist: $('fFrist').value, ef: num($('fEF').value), schluessel: $('fKey').value,
-    individuell: ind, angebote: offers.map(({file, ...a}) => a)};
+    individuell: ind, angebote: offers.map(({file, extra, ...a}) => a), dateien: pf.dateien};
   msg.className = 'msg'; msg.textContent = 'Wird gespeichert …';
   try {
     let p = await P.api('/api/admin/projekte', {method: 'POST', body});
@@ -206,7 +246,14 @@ async function saveForm(form) {
       if (!r.ok) throw {message: `Upload von ${f.name} fehlgeschlagen (${r.status})`};
       p.angebote[i].pdf = true; changed = true;
     }
-    if (changed) p = await P.api('/api/admin/projekte', {method: 'POST', body: {...p, angebote: p.angebote}});
+    // weitere Dateien zum Projekt und zu den Angeboten
+    p.dateien = (p.dateien || []).map(({thumb, ...d}) => d);
+    if (await uploadExtra(p.id, 'x', p, pf.extra, msg)) changed = true;
+    for (let i = 0; i < offers.length; i++) {
+      const ang = p.angebote[i]; ang.dateien = (ang.dateien || []).map(({thumb, ...d}) => d);
+      if (await uploadExtra(p.id, ang.id, ang, offers[i].extra, msg)) changed = true;
+    }
+    if (changed) p = await P.api('/api/admin/projekte', {method: 'POST', body: {...p, angebote: p.angebote, dateien: p.dateien}});
     Q.edit = null; Q.open = p.id; await load();
   } catch (e) { msg.className = 'msg err'; msg.textContent = e.message || 'Speichern nicht möglich.'; }
 }
@@ -259,6 +306,12 @@ $('vProj').addEventListener('click', async e => {
     try { const j = await P.api(`/api/projekt-pdf?id=${encodeURIComponent(b.dataset.pid)}&a=${encodeURIComponent(b.dataset.pdf)}`); location.href = j.url; }
     catch (err) { alertMsg(b.dataset.pid, err.message); } return;
   }
+  if (b.dataset.file) {
+    const w = b.dataset.inline ? window.open('', '_blank') : null;
+    try { const j = await P.api(`/api/projekt-datei?id=${encodeURIComponent(b.dataset.pid)}&a=${encodeURIComponent(b.dataset.aid)}&d=${encodeURIComponent(b.dataset.file)}${b.dataset.inline ? '&inline=1' : ''}`);
+          if (w) w.location = j.url; else location.href = j.url; }
+    catch (err) { if (w) w.close(); alertMsg(b.dataset.pid, err.message); } return;
+  }
   if (b.dataset.vote) {
     const pid = b.dataset.pid;
     try {
@@ -271,6 +324,7 @@ $('vProj').addEventListener('click', async e => {
   const act = b.dataset.act; if (!act) return;
   if (act === 'addoffer') { $('fOffers').insertAdjacentHTML('beforeend', offerRow({})); return; }
   if (act === 'deloffer') { b.closest('.offer').remove(); return; }
+  if (act === 'deldatei') { b.closest('li').remove(); return; }
   if (act === 'cancel') { Q.edit = null; if (Q.open === 'neu') Q.open = null; render(); return; }
   adminAction(act, b.dataset.pid, !!b.dataset.ok);
 });

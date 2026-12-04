@@ -330,6 +330,9 @@ def upload_key(name):
     m = re.match(rf"^rg-({PER})-(E\d{{1,3}})\.pdf$", name)
     if m:
         return f"pdf/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
+    m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2}|x)-(d\d{1,2})\.([a-z]{3,4})$", name)
+    if m and m.group(4) in DATEI_TYPEN:
+        return f"projekte/{m.group(1)}/{m.group(2)}/{m.group(3)}.{m.group(4)}", DATEI_TYPEN[m.group(4)]
     m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2})\.pdf$", name)
     if m:
         return f"projekte/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
@@ -352,6 +355,15 @@ REGELN = {"einfach": "Mehrheit aller Wohnungsstimmen",
           "einstimmig": "Zustimmung aller Eigentümer"}
 KOMPETENZ_VERWALTUNG = 5000.0  # Reglement § 16 Abs. 2
 STIMMEN = ("ja", "nein", "enthaltung")
+DID_RE = re.compile(r"^d\d{1,2}$")
+DATEI_TYPEN = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+               "webp": "image/webp", "gif": "image/gif", "heic": "image/heic",
+               "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+               "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+               "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+               "txt": "text/plain", "zip": "application/zip"}
+BILDER = ("jpg", "jpeg", "png", "webp", "gif")
+MAX_DATEIEN = 20
 
 
 def now_ch():
@@ -475,6 +487,36 @@ def find_project(lst, pid):
     raise HttpError(404, "Projekt nicht gefunden")
 
 
+def clean_dateien(lst):
+    dateien, seen = [], set()
+    for d in (lst or [])[:MAX_DATEIEN]:
+        did, ext = str(d.get("id") or ""), str(d.get("ext") or "").lower()
+        if not DID_RE.match(did) or ext not in DATEI_TYPEN or did in seen:
+            raise HttpError(400, "Ungültige Datei")
+        seen.add(did)
+        dateien.append({"id": did, "ext": ext, "name": str(d.get("name") or f"{did}.{ext}")[:120].strip()})
+    return dateien
+
+
+def with_thumbs(pid, folder, dateien):
+    out = []
+    for d in dateien or []:
+        d = dict(d)
+        if d["ext"] in BILDER:
+            d["thumb"] = s3().generate_presigned_url("get_object", ExpiresIn=3600, Params={
+                "Bucket": BUCKET, "Key": f"projekte/{pid}/{folder}/{d['id']}.{d['ext']}",
+                "ResponseContentType": DATEI_TYPEN[d["ext"]], "ResponseContentDisposition": "inline"})
+        out.append(d)
+    return out
+
+
+def all_files(proj):
+    """Alle Anhänge eines Projekts als (Ordner, id, ext); Ordner «x» = Projekt, sonst Angebots-ID."""
+    files = {("x", d["id"], d["ext"]) for d in proj.get("dateien", [])}
+    files |= {(a["id"], d["id"], d["ext"]) for a in proj.get("angebote", []) for d in a.get("dateien", [])}
+    return files
+
+
 def clean_project(b, old=None):
     def txt(k, n):
         v = str(b.get(k, "") or "").strip()
@@ -510,9 +552,10 @@ def clean_project(b, old=None):
             betrag = float(a.get("betrag") or 0)
         except (TypeError, ValueError):
             raise HttpError(400, "Ungültiger Angebotsbetrag")
+        dateien = clean_dateien(a.get("dateien"))
         ang.append({"id": aid, "firma": str(a.get("firma") or "")[:120].strip(), "betrag": r2(betrag),
                     "datum": str(a.get("datum") or "")[:10], "notiz": str(a.get("notiz") or "")[:2000].strip(),
-                    "empfohlen": bool(a.get("empfohlen")), "pdf": bool(a.get("pdf"))})
+                    "empfohlen": bool(a.get("empfohlen")), "pdf": bool(a.get("pdf")), "dateien": dateien})
     used = {a["id"] for a in ang if a["id"]}
     n = 1
     for a in ang:
@@ -526,6 +569,7 @@ def clean_project(b, old=None):
             a["empfohlen"] = False
         ang[0]["empfohlen"] = True
     p["angebote"] = ang
+    p["dateien"] = clean_dateien(b.get("dateien"))
     return p
 
 
@@ -546,6 +590,8 @@ def project_view(proj, owners, user, admin):
     v["inKompetenz"] = bool(a) and a["betrag"] <= KOMPETENZ_VERWALTUNG
     v["fristVorbei"] = frist_vorbei(proj)
     v["splits"] = {a["id"]: split_costs(proj, owners, a["betrag"]) for a in proj.get("angebote", [])}
+    v["angebote"] = [dict(a, dateien=with_thumbs(proj["id"], a["id"], a.get("dateien"))) for a in proj.get("angebote", [])]
+    v["dateien"] = with_thumbs(proj["id"], "x", proj.get("dateien"))
     v["tally"] = proj.get("ergebnis") if closed and proj.get("ergebnis") else t
     v["abgestimmt"] = sorted(votes)
     mine = votes.get(user["owner"])
@@ -643,6 +689,29 @@ def route(method, path, event):
         fn = re.sub(r"[^A-Za-z0-9._-]+", "-", f"Angebot-{a['firma'] or aid}")[:60] + ".pdf"
         url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
             "Bucket": BUCKET, "Key": key, "ResponseContentDisposition": f'attachment; filename="{fn}"'})
+        return {"url": url}
+
+    if method == "GET" and path == "/api/projekt-datei":
+        need(user, "verwaltung", "eigentuemer")
+        q = event.get("queryStringParameters") or {}
+        proj = find_project(load_projects(), q.get("id", ""))
+        if not admin and proj.get("status") == "entwurf":
+            raise HttpError(404, "Nicht gefunden")
+        folder = q.get("a", "")
+        src = proj if folder == "x" else next((x for x in proj.get("angebote", []) if x["id"] == folder), None)
+        d = next((x for x in (src or {}).get("dateien", []) if x["id"] == q.get("d")), None)
+        if not d:
+            raise HttpError(404, "Datei nicht gefunden")
+        key = f"projekte/{proj['id']}/{folder}/{d['id']}.{d['ext']}"
+        if not exists(key):
+            raise HttpError(404, "Datei nicht gefunden")
+        fn = re.sub(r"[^A-Za-z0-9._ -]+", "-", d["name"]).strip() or f"{d['id']}.{d['ext']}"
+        if not fn.lower().endswith("." + d["ext"]):
+            fn += "." + d["ext"]
+        disp = "inline" if q.get("inline") and d["ext"] in BILDER + ("pdf",) else "attachment"
+        url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
+            "Bucket": BUCKET, "Key": key, "ResponseContentType": DATEI_TYPEN[d["ext"]],
+            "ResponseContentDisposition": f'{disp}; filename="{fn}"'})
         return {"url": url}
 
     m = re.match(r"^/api/projekte/(p[0-9a-f]{8})/stimme$", path)
@@ -758,6 +827,8 @@ def route(method, path, event):
             if old.get("status") != "entwurf" and load_votes(pid) and core(new) != core(old):
                 raise HttpError(409, "Es wurden schon Stimmen abgegeben. Kosten, Angebote und Regeln lassen sich erst nach dem Zurücksetzen der Stimmen ändern.")
             lst[lst.index(old)] = new
+            for folder, did, ext in all_files(old) - all_files(new):
+                s3().delete_object(Bucket=BUCKET, Key=f"projekte/{pid}/{folder}/{did}.{ext}")
         else:
             new = clean_project(b)
             new.update(id="p" + secrets.token_hex(4), status="entwurf",

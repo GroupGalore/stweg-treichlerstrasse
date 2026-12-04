@@ -117,3 +117,9 @@ nav.tabs a{display:inline-flex;align-items:center}
 .offer input[type=file]{font-size:14px;max-width:100%}
 input[type=date]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);width:100%}
 @media(max-width:700px){.grid3{grid-template-columns:minmax(0,1fr)}.offer{grid-template-columns:minmax(0,1fr)}.offer .off-wide{grid-column:auto}}
+.att{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.thumb{padding:0;border:1px solid var(--rule);border-radius:8px;background:var(--card);cursor:pointer;width:84px;height:64px;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.filechip{font:14px Inter,sans-serif;min-height:36px;padding:4px 10px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer;text-align:left}
+.filechip b{color:var(--blue);font-size:12px;margin-right:4px}
+.flist{list-style:none;margin:0 0 8px;padding:0}.flist li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid var(--rule);font-size:15px}.flist .btn{min-height:36px}
