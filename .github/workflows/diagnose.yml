@@ -68,6 +68,9 @@ jobs:
           aws ce get-cost-and-usage --region us-east-1 --time-period $T --granularity MONTHLY --metrics UnblendedCost \
             --group-by Type=DIMENSION,Key=LINKED_ACCOUNT Type=DIMENSION,Key=SERVICE \
             --query "ResultsByTime[].Groups[?to_number(Metrics.UnblendedCost.Amount)>\`0.001\`].[Keys[0],Keys[1],Metrics.UnblendedCost.Amount]" --output text
+          echo "--- Organisation"
+          aws organizations describe-organization --query "Organization.{Master:MasterAccountId}" --output text || true
+          aws organizations list-accounts --query "Accounts[].[Id,Name,Status]" --output text || true
           echo "--- Ressourcen in diesem Konto (Zuerich/Frankfurt)"
           for R in eu-central-2 eu-central-1; do
             echo "$R ECS: $(aws ecs list-clusters --region $R --query 'clusterArns' --output text)"
