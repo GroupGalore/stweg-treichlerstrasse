@@ -63,7 +63,7 @@ $('loginForm').addEventListener('submit', async ev => {
       : c === 'ExpiredCodeException' || c === 'NotAuthorizedException' ? 'Der Code ist abgelaufen. Bitte einen neuen anfordern.'
       : c === 'UserNotFoundException' ? 'Für diese Adresse besteht kein Zugang. Bitte bei der Verwaltung melden.'
       : c === 'TooManyRequestsException' || c === 'LimitExceededException' ? 'Zu viele Versuche. Bitte in einigen Minuten erneut versuchen.'
-      : 'Anmeldung nicht möglich. Bitte später erneut versuchen.', true);
+      : `Anmeldung nicht möglich. Bitte später erneut versuchen. (Technischer Hinweis: ${c || (e instanceof TypeError ? 'keine Verbindung zum Anmeldedienst' : e.message || 'unbekannt')})`, true);
     if (c === 'ExpiredCodeException' || c === 'NotAuthorizedException') resetLogin(false);
   }
   S.busy = false; $('loginBtn').disabled = false;
