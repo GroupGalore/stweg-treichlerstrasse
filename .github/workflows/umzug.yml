@@ -99,3 +99,20 @@ jobs:
           aws cognito-idp list-users --user-pool-id $POOL --query "Users[].Attributes[?Name=='email'].Value" --output text
           echo "--- Neues Portal"
           z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[].[OutputKey,OutputValue]" --output text
+      - name: DKIM und SES pruefen
+        if: inputs.schritt == 'dkim'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          NS=$(dig +short NS group-galore.com | head -1); echo "Nameserver: $(dig +short NS group-galore.com | tr '\n' ' ')"
+          J=$(z sesv2 get-email-identity --region eu-central-1 --email-identity group-galore.com)
+          echo "STWEG-Konto DKIM: $(echo "$J" | jq -r .DkimAttributes.Status)"
+          for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do
+            echo "$T: oeffentlich=[$(dig +short CNAME ${T}._domainkey.group-galore.com @1.1.1.1)] strato=[$(dig +short CNAME ${T}._domainkey.group-galore.com @$NS)]"
+          done
+          echo "--- alle _domainkey-Eintraege, die wir kennen (altes Konto)"
+          for T in jg67pkjvy53kl65igphg2bynevz2wnxc fpbbov4htgowxphcrme5krgrxgl3fp2o mab6vsa24oqdsvz2lp5vn6hjdjh3gm37; do echo "$T: [$(dig +short CNAME ${T}._domainkey.group-galore.com @$NS)]"; done
+          echo "--- falsch verschachtelt?"
+          for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do echo "$T doppelt: [$(dig +short CNAME ${T}._domainkey.group-galore.com.group-galore.com @$NS)]"; done
+          echo "--- Absender und Konto Frankfurt"
+          z sesv2 get-email-identity --region eu-central-1 --email-identity stweg@group-galore.com --query VerifiedForSendingStatus --output text
+          z sesv2 get-account --region eu-central-1 --query "{Prod:ProductionAccessEnabled,Antrag:Details.ReviewDetails.Status,Fall:Details.ReviewDetails.CaseId}" --output json
