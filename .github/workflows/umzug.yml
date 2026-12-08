@@ -130,3 +130,9 @@ jobs:
           J=$(z sesv2 get-email-identity --region $R --email-identity group-galore.com)
           echo "Status: $(echo "$J" | jq -r .DkimAttributes.Status)"
           for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do echo "NEU: ${T}._domainkey -> ${T}.dkim.amazonses.com"; done
+      - name: Inhalt im Ziel
+        if: inputs.schritt == 'liste'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
+          z s3 ls s3://$DST --recursive | awk '{print $4}'
