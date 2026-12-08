@@ -116,3 +116,17 @@ jobs:
           echo "--- Absender und Konto Frankfurt"
           z sesv2 get-email-identity --region eu-central-1 --email-identity stweg@group-galore.com --query VerifiedForSendingStatus --output text
           z sesv2 get-account --region eu-central-1 --query "{Prod:ProductionAccessEnabled,Antrag:Details.ReviewDetails.Status,Fall:Details.ReviewDetails.CaseId}" --output json
+      - name: DKIM neu starten
+        if: inputs.schritt == 'dkim-neu'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          R=eu-central-1
+          z sesv2 delete-email-identity --region $R --email-identity group-galore.com || true
+          z sesv2 delete-email-identity --region $R --email-identity stweg@group-galore.com || true
+          sleep 5
+          z sesv2 create-email-identity --region $R --email-identity group-galore.com >/dev/null
+          z sesv2 create-email-identity --region $R --email-identity stweg@group-galore.com >/dev/null
+          J=$(z sesv2 get-email-identity --region $R --email-identity group-galore.com)
+          echo "Status: $(echo "$J" | jq -r .DkimAttributes.Status)"
+          for T in $(echo "$J" | jq -r '.DkimAttributes.Tokens[]'); do echo "NEU: ${T}._domainkey -> ${T}.dkim.amazonses.com"; done
