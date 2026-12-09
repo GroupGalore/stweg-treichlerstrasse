@@ -202,7 +202,7 @@ function renderLetter() {
       (a.ausgl ? `<tr><td colspan="3">${esc(a.ausglTxt || 'Ausgleich')}</td><td class="num">${chf(a.ausgl)}</td></tr>` : '')).join('') + `</tbody></table></div>` : '';
   $('stmtTitle').textContent = isAdmin() ? `Abrechnung ${o.kurz}` : 'Ihre Abrechnung';
   const hasPdf = (p.pdfs || []).includes(o.id);
-  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : '') : 'PDF folgt mit der definitiven Abrechnung.';
+  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : `Seite 1: ${p.status === 'vorläufig' ? 'provisorische Berechnung' : 'Rechnung'} laufende Kosten. Danach je Wohnung die Akonto-Rechnung ${p.akNeuText || ''}.`) : 'PDF folgt mit der definitiven Abrechnung.';
 }
 $('pdfBtn').addEventListener('click', async () => {
   try { const j = await api(`/api/pdf?per=${encodeURIComponent(S.per)}&owner=${encodeURIComponent(S.owner)}`); location.href = j.url; }
