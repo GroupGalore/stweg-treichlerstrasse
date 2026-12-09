@@ -136,3 +136,20 @@ jobs:
           z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
           DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
           z s3 ls s3://$DST --recursive | awk '{print $4}'
+      - name: Bounces und Beschwerden
+        if: inputs.schritt == 'bounces'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          R=eu-central-1
+          z sesv2 put-account-suppression-attributes --region $R --suppressed-reasons BOUNCE COMPLAINT
+          T=$(z sns create-topic --region $R --name stweg-ses-bounces-complaints --query TopicArn --output text)
+          z sns set-topic-attributes --region $R --topic-arn $T --attribute-name Policy --attribute-value "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ses.amazonaws.com\"},\"Action\":\"SNS:Publish\",\"Resource\":\"$T\",\"Condition\":{\"StringEquals\":{\"AWS:SourceAccount\":\"$ZIEL\"}}}]}"
+          if ! z sns list-subscriptions-by-topic --region $R --topic-arn $T --query "Subscriptions[?Endpoint=='stweg@group-galore.com']" --output text | grep -q .; then
+            z sns subscribe --region $R --topic-arn $T --protocol email --notification-endpoint stweg@group-galore.com >/dev/null
+          fi
+          for ID in group-galore.com stweg@group-galore.com; do
+            for K in Bounce Complaint; do z ses set-identity-notification-topic --region $R --identity $ID --notification-type $K --sns-topic $T; done
+          done
+          z sesv2 get-account --region $R --query "{Unterdrueckung:SuppressionAttributes.SuppressedReasons}" --output json
+          z ses get-identity-notification-attributes --region $R --identities group-galore.com --query "NotificationAttributes.*.{Bounce:BounceTopic,Complaint:ComplaintTopic}" --output json
