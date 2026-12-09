@@ -172,3 +172,15 @@ jobs:
           echo "HTTP: $(curl -s -o /dev/null -w '%{http_code}' https://treichlerstrasse2.group-galore.com/ || echo Fehler)"
           echo "CloudFront: $(z cloudfront list-distributions --query "DistributionList.Items[?contains(to_string(Aliases.Items), 'treichlerstrasse2')].Status" --output text)"
           echo "Portal-Ziel (CNAME): $(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue" --output text)"
+      - name: Anmeldung testen
+        if: inputs.schritt == 'login-test'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          res() { z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id $1 --query StackResourceDetail.PhysicalResourceId --output text; }
+          POOL=$(res UserPool)
+          CID=$(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
+          z cognito-idp describe-user-pool --user-pool-id $POOL --query "UserPool.{Email:EmailConfiguration,SignIn:Policies.SignInPolicy}" --output json
+          echo "--- Benutzer"; z cognito-idp list-users --user-pool-id $POOL --query "Users[].[Attributes[?Name=='email']|[0].Value,UserStatus,Enabled]" --output text
+          echo "--- InitiateAuth stweg@"
+          z cognito-idp initiate-auth --auth-flow USER_AUTH --client-id $CID --auth-parameters USERNAME=stweg@group-galore.com,PREFERRED_CHALLENGE=EMAIL_OTP --query "{Challenge:ChallengeName,Params:ChallengeParameters}" --output json 2>&1 | head -20
+          echo "--- config.js auf eigener Adresse"; curl -s https://treichlerstrasse2.group-galore.com/config.js
