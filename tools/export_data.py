@@ -64,7 +64,7 @@ def extract(fn):
              stand=d(stand),vgl=G('Vergleichsperiode'),reDatum=d(G('Rechnungsdatum')),frist=G('Zahlungsfrist (Tage)'),rundung=G('Rundung Rechnungsbetrag auf 5 Rappen'),
              akVorDatum=G('Akonto Vorperiode: Rechnungsdatum'),akNeuText=G('Akonto nächste Periode (Text, autom.)'),
              efJahr=G('Erneuerungsfonds: Jahresbeitrag'),
-             bank=dict(bk=r2(G('Bankbestand Betriebskonto')),bkDatum=d(G('   per Datum')),ef=r2(G('Bankbestand Erneuerungsfondskonto')),
+             bank=dict(bk=r2(G('Bankbestand Betriebskonto')),bkDatum=d(sd['C28'].value),ef=r2(G('Bankbestand Erneuerungsfondskonto')),
                        efDatum=d([sd[f'C{r}'].value for r in (30,)][0])),
              iban=G('IBAN Betriebskonto'),bankName=G('Bank'),verwaltung=G('Verwaltung (Unterschriftszeile)'),liegenschaft=G('Liegenschaft'),gemeinschaft=G('Gemeinschaft'),
              totals=tot,kategorien=kats,einheiten=[dict(nr=u['nr'],kurz=u['kurz'],lang=u['lang'],wq=u['wq'],owner=u['owner'],mieter=u['mieter']) for u in units],
