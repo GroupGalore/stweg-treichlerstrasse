@@ -63,7 +63,9 @@ Resources:
         Rules: [{ObjectOwnership: BucketOwnerEnforced}]
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: !If [HasDomain, [!Sub "https://${Distribution.DomainName}", !Sub "https://${SiteDomain}"], [!Sub "https://${Distribution.DomainName}"]]
+          - AllowedOrigins:
+              - !Sub "https://${Distribution.DomainName}"
+              - !If [HasDomain, !Sub "https://${SiteDomain}", "https://localhost"]
             AllowedMethods: [GET, PUT]
             AllowedHeaders: ["*"]
             MaxAge: 3000
@@ -217,7 +219,9 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins: !If [HasDomain, [!Sub "https://${Distribution.DomainName}", !Sub "https://${SiteDomain}"], [!Sub "https://${Distribution.DomainName}"]]
+        AllowOrigins:
+          - !Sub "https://${Distribution.DomainName}"
+          - !If [HasDomain, !Sub "https://${SiteDomain}", "https://localhost"]
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
         MaxAge: 600
