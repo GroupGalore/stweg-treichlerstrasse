@@ -1,0 +1,46 @@
+name: Zugaenge fuer Eigentuemer anlegen
+
+# Legt fuer jede Adresse in contacts.json (im Daten-Bucket) einen Eigentuemer-Zugang an,
+# ohne Einladungsmail. Bestehende Zugaenge bleiben unveraendert. Adressen werden nicht protokolliert.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  zugaenge:
+    runs-on: ubuntu-latest
+    env:
+      STACK: stweg-treichlerstrasse
+    steps:
+      - uses: actions/checkout@v4
+      - name: Konfiguration
+        run: set -a; . infra/deploy.env; set +a; echo "AWS_ROLE_ARN=$AWS_ROLE_ARN" >> $GITHUB_ENV; echo "AWS_REGION=$AWS_REGION" >> $GITHUB_ENV
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Zugaenge anlegen
+        run: |
+          set -e
+          res() { aws cloudformation describe-stack-resource --stack-name "$STACK" --logical-resource-id $1 --query StackResourceDetail.PhysicalResourceId --output text; }
+          FN=$(res ApiFunction); B=$(res DataBucket)
+          aws s3 cp s3://$B/data/contacts.json /tmp/c.json --only-show-errors || { echo "::error::contacts.json ist noch nicht hochgeladen"; exit 1; }
+          python3 - "$FN" <<'PY'
+          import json, subprocess, sys
+          fn = sys.argv[1]
+          c = json.load(open("/tmp/c.json"))
+          for oid, v in sorted(c.items()):
+              for mail in [m.strip().lower() for m in (v.get("email") or "").split(",") if m.strip()]:
+                  body = json.dumps({"email": mail, "role": "eigentuemer", "owner": oid, "invite": False})
+                  ev = {"requestContext": {"http": {"method": "POST"}, "authorizer": {"jwt": {"claims": {"email": "stweg@group-galore.com", "cognito:groups": "[verwaltung]"}}}},
+                        "rawPath": "/api/admin/users", "body": body}
+                  open("/tmp/ev.json", "w").write(json.dumps(ev))
+                  subprocess.run(["aws", "lambda", "invoke", "--function-name", fn, "--payload", "fileb:///tmp/ev.json", "/tmp/r.json"], check=True, capture_output=True)
+                  r = json.load(open("/tmp/r.json"))
+                  b = json.loads(r.get("body") or "{}")
+                  print(oid, "Status", r.get("statusCode"), "neu" if b.get("created") else "bestand schon", b.get("message", "") or "")
+          PY
+          rm -f /tmp/c.json /tmp/ev.json /tmp/r.json
