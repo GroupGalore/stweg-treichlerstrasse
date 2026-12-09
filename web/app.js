@@ -208,7 +208,7 @@ function renderCats() {
   $('catTitle').textContent = p.vgl ? `Ausgaben nach Kategorie, verglichen mit ${p.vgl}` : 'Ausgaben nach Kategorie';
   $('lgVgl').hidden = !p.vgl;
   $('cats').innerHTML = ks.map(k => { const ist = (k.total || 0) - (k.erw || 0);
-    const typ = k.typ === 'Ausgabe' ? '' : ` (${k.typ === 'Minderung' ? 'Abzug' : k.typ === 'Info' ? 'nur Info' : 'direkt'})`;
+    const typ = k.typ === 'Ausgabe' ? '' : ` (${k.typ === 'Minderung' ? 'Abzug' : k.typ === 'Info' ? 'nur Info' : k.typ === 'Erneuerungsfonds' ? 'aus Erneuerungsfonds, nicht im Total' : 'direkt'})`;
     return `<div class="cat"><span>${esc(k.name)}${esc(typ)}</span><div class="track" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${p.vgl && k.vgl != null ? `<b style="left:${100 * k.vgl / max}%"></b>` : ''}</div><span class="num">${chf(k.total)}</span></div>`; }).join('');
 }
 function renderDist() {
@@ -219,7 +219,7 @@ function renderDist() {
   $('distNote').textContent = p.totals.stabz != null ? `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).` : p.status === 'archiv' ? 'Beträge wie damals in Rechnung gestellt.' : '';
   $('bookSum').textContent = `Alle Belege der Periode (${p.buchungen.length})`;
   $('book').innerHTML = `<thead><tr><th>Datum</th><th>Kreditor</th><th>Beschreibung</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>` +
-    p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
+    p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
   $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
 }
 function pickOwner(id) { if (!ownerOf(id) || !isAdmin()) return; S.owner = id; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
