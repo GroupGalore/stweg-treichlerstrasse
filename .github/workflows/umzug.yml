@@ -184,3 +184,20 @@ jobs:
           echo "--- InitiateAuth stweg@"
           z cognito-idp initiate-auth --auth-flow USER_AUTH --client-id $CID --auth-parameters USERNAME=stweg@group-galore.com,PREFERRED_CHALLENGE=EMAIL_OTP --query "{Challenge:ChallengeName,Params:ChallengeParameters}" --output json 2>&1 | head -20
           echo "--- config.js auf eigener Adresse"; curl -s https://treichlerstrasse2.group-galore.com/config.js
+      - name: API von eigener Adresse
+        if: inputs.schritt == 'api-test'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          API=$(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          for O in https://treichlerstrasse2.group-galore.com https://d1kq1a7exzw2do.cloudfront.net; do
+            echo "--- Preflight von $O"
+            curl -s -o /dev/null -D - -X OPTIONS "$API/api/me" -H "Origin: $O" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization" | grep -i "^HTTP\|access-control"
+          done
+          echo "--- CORS-Konfiguration"; z apigatewayv2 get-apis --query "Items[?ApiEndpoint=='$API'].CorsConfiguration" --output json
+          FN=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id ApiFunction --query StackResourceDetail.PhysicalResourceId --output text)
+          for P in /api/me /api/periods /api/mieter /api/projekte; do
+            echo "{\"requestContext\":{\"http\":{\"method\":\"GET\"},\"authorizer\":{\"jwt\":{\"claims\":{\"email\":\"stweg@group-galore.com\",\"cognito:groups\":\"[verwaltung]\"}}}},\"rawPath\":\"$P\"}" > ev.json
+            z lambda invoke --function-name $FN --payload fileb://ev.json r.json >/dev/null; echo "$P: $(head -c 250 r.json)"
+          done
+          echo "--- letzte Fehler im Log"
+          z logs filter-log-events --log-group-name /aws/lambda/$FN --start-time $(( ($(date +%s) - 3600) * 1000 )) --filter-pattern "?ERROR ?Traceback ?Exception" --query "events[-5:].message" --output text | head -30
