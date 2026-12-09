@@ -153,3 +153,14 @@ jobs:
           done
           z sesv2 get-account --region $R --query "{Unterdrueckung:SuppressionAttributes.SuppressedReasons}" --output json
           z ses get-identity-notification-attributes --region $R --identities group-galore.com --query "NotificationAttributes.*.{Bounce:BounceTopic,Complaint:ComplaintTopic}" --output json
+      - name: Zertifikat fuer eigene Adresse
+        if: inputs.schritt == 'zertifikat'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          D=treichlerstrasse2.group-galore.com
+          A=$(z acm list-certificates --region us-east-1 --query "CertificateSummaryList[?DomainName=='$D'].CertificateArn | [0]" --output text)
+          if [ "$A" = "None" ] || [ -z "$A" ]; then A=$(z acm request-certificate --region us-east-1 --domain-name $D --validation-method DNS --query CertificateArn --output text); sleep 15; fi
+          echo "ARN: $A"
+          z acm describe-certificate --region us-east-1 --certificate-arn $A --query "Certificate.{Status:Status,Validierung:DomainValidationOptions[0].ResourceRecord}" --output json
+          echo "Portal-Ziel (CNAME): $(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue" --output text)"
