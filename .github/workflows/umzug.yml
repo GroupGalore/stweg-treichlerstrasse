@@ -136,6 +136,29 @@ jobs:
           z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
           DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
           z s3 ls s3://$DST --recursive | awk '{print $4}'
+      - name: Anmeldungen (CloudTrail, nur Eigentuemer-IDs)
+        if: inputs.schritt == 'anmeldungen'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          POOL=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id UserPool --query StackResourceDetail.PhysicalResourceId --output text)
+          z cognito-idp list-users --user-pool-id $POOL --output json > /tmp/u.json
+          for EV in InitiateAuth RespondToAuthChallenge GetTokensFromRefreshToken; do
+            z cloudtrail lookup-events --lookup-attributes AttributeKey=EventName,AttributeValue=$EV --start-time $(date -u -d '-3 days' +%FT%TZ) --max-results 50 --output json > /tmp/e-$EV.json || true
+          done
+          python3 - <<'PY'
+          import json, glob
+          u = json.load(open('/tmp/u.json'))['Users']
+          sub = {}
+          for x in u:
+              a = {k['Name']: k['Value'] for k in x['Attributes']}
+              sub[a.get('sub')] = (a.get('custom:owner') or 'Verwaltung/ohne ID') + ' #' + str(sorted(y['Username'] for y in u).index(x['Username']) + 1)
+          print('Zugaenge:', len(u))
+          for f in sorted(glob.glob('/tmp/e-*.json')):
+              for e in json.load(open(f)).get('Events', []):
+                  c = json.loads(e['CloudTrailEvent'])
+                  s = (c.get('additionalEventData') or {}).get('sub') or (c.get('responseElements') or {}).get('sub')
+                  print(e['EventTime'][:16], c['eventName'], c.get('errorCode') or 'ok', sub.get(s, 'unbekannt' if s else '-'), (c.get('requestParameters') or {}).get('challengeName') or (c.get('requestParameters') or {}).get('authFlow') or '')
+          PY
       - name: Bounces und Beschwerden
         if: inputs.schritt == 'bounces'
         run: |
