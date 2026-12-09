@@ -231,7 +231,7 @@ function renderDist() {
   $('distNote').textContent = p.totals.stabz != null ? `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).` : p.status === 'archiv' ? 'Beträge wie damals in Rechnung gestellt.' : '';
   $('bookSum').textContent = `Alle Belege der Periode (${p.buchungen.length})`;
   $('book').innerHTML = `<thead><tr><th>Datum</th><th>Kreditor</th><th>Beschreibung</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>` +
-    p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
+    p.buchungen.map((b, i) => [b, i]).sort((x, y) => (y[0].datum || '').localeCompare(x[0].datum || '') || x[1] - y[1]).map(([b]) => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
   $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
 }
 function pickOwner(id) { if (!isAdmin() || (id && !ownerOf(id))) return; S.owner = id || ''; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
