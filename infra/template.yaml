@@ -6,6 +6,11 @@ Description: >
   Datenablage (S3), API (Lambda) und Mail-Versand (SES). Wird von GitHub Actions ausgerollt.
 
 Parameters:
+  CognitoEmail:
+    Type: String
+    Default: ses
+    AllowedValues: [ses, cognito]
+    Description: "Versand der Anmeldecodes: ses (eigener Absender) oder cognito (eingebauter Versand, Uebergang ohne SES-Produktionszugang)"
   SenderEmail:
     Type: String
     Description: Bei SES bestaetigte Absender-Adresse (aus der Grundeinrichtung)
@@ -25,6 +30,9 @@ Globals:
     Architectures: [arm64]
     MemorySize: 256
     Timeout: 60
+
+Conditions:
+  UseCognitoEmail: !Equals [!Ref CognitoEmail, cognito]
 
 Resources:
   # ------------------------------------------------------------------ Daten
@@ -138,10 +146,12 @@ Resources:
           RequireUppercase: true
           RequireNumbers: true
           RequireSymbols: false
-      EmailConfiguration:
-        EmailSendingAccount: DEVELOPER
-        SourceArn: !Sub "arn:aws:ses:${CognitoSesRegion}:${AWS::AccountId}:identity/${SenderEmail}"
-        From: !Sub "STWEG Treichlerstrasse 2 <${SenderEmail}>"
+      EmailConfiguration: !If
+        - UseCognitoEmail
+        - EmailSendingAccount: COGNITO_DEFAULT
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Sub "arn:aws:ses:${CognitoSesRegion}:${AWS::AccountId}:identity/${SenderEmail}"
+          From: !Sub "STWEG Treichlerstrasse 2 <${SenderEmail}>"
       Schema:
         - {Name: owner, AttributeDataType: String, Mutable: true}
         - {Name: unit, AttributeDataType: String, Mutable: true}
