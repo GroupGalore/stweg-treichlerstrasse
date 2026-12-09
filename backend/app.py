@@ -638,7 +638,7 @@ def project_mail(proj, owners, o, art):
 
 # ------------------------------------------------------------------ Versammlungen
 VID_RE = re.compile(r"^v[0-9a-f]{8}$")
-MID_RE = re.compile(r"^m\d{14}[0-9a-f]{6}$")
+MID_RE = re.compile(r"^m\d{20}[0-9a-f]{6}$")
 VERS_STATUS = ("entwurf", "geplant", "durchgefuehrt")
 VERS_ART = {"ordentlich": "Ordentliche Versammlung", "ausserordentlich": "Ausserordentliche Versammlung"}
 DATEI_KAT = {"einladung": "Einladung", "protokoll": "Protokoll", "beilage": "Beilage"}
@@ -884,13 +884,13 @@ def route(method, path, event):
         tr = b.get("traktandum")
         tr = int(tr) if isinstance(tr, int) and 0 < tr <= len(v.get("traktanden", [])) else None
         ts = datetime.now(timezone.utc)
-        msg = {"id": "m" + ts.strftime("%Y%m%d%H%M%S") + secrets.token_hex(3), "zeit": ts.isoformat(timespec="seconds"),
+        msg = {"id": "m" + ts.strftime("%Y%m%d%H%M%S%f") + secrets.token_hex(3), "zeit": ts.isoformat(timespec="seconds"),
                "text": text, "art": b.get("art") if b.get("art") in NACHRICHT_ART else "nachricht",
                "von": von, "owner": "" if von == "Verwaltung" else user["owner"], "email": user["email"], "traktandum": tr}
         put_json(f"data/nachrichten/{v['id']}/{msg['id']}.json", msg)
         return meeting_view(v, user, admin)
 
-    m = re.match(r"^/api/versammlungen/(v[0-9a-f]{8})/nachrichten/(m\d{14}[0-9a-f]{6})$", path)
+    m = re.match(r"^/api/versammlungen/(v[0-9a-f]{8})/nachrichten/(m\d{20}[0-9a-f]{6})$", path)
     if method == "DELETE" and m:
         need(user, "verwaltung", "eigentuemer")
         v = find_meeting(load_meetings(), m.group(1), admin)
