@@ -133,7 +133,7 @@ jobs:
           sam build --template-file infra/template.yaml
           sam deploy --stack-name "$STACK" --resolve-s3 --capabilities CAPABILITY_IAM \
             --no-confirm-changeset --no-fail-on-empty-changeset \
-            --parameter-overrides SenderEmail="$SENDER" AdminEmail="$ADMIN" CognitoEmail="${COGNITO_EMAIL:-ses}" SiteDomain="${SITE_DOMAIN:-}" SiteCertificateArn="${SITE_CERT_ARN:-}"
+            --parameter-overrides SenderEmail="$SENDER" AdminEmail="$ADMIN" CognitoEmail="${COGNITO_EMAIL:-ses}" ${SITE_DOMAIN:+SiteDomain="$SITE_DOMAIN"} ${SITE_CERT_ARN:+SiteCertificateArn="$SITE_CERT_ARN"}
       - name: Website ausrollen
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
