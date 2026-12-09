@@ -176,3 +176,4 @@ ol.trakt .note p{margin:4px 0}
 .cat .num small{display:block;font-size:12px;color:var(--mute);font-weight:400}
 .legend i.vgl{width:14px;height:6px;background:var(--mute);opacity:.55}
 .legend b{font-weight:inherit}
+.sect-h+.legend{margin:-4px 0 16px}
