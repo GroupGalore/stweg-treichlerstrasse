@@ -144,3 +144,8 @@ footer{border-top:2px solid var(--ink)}
 .unit{outline:none}.unit:focus-visible rect{stroke:var(--acc)}
 #house{user-select:none;-webkit-user-select:none}
 .credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}.credit a:hover{color:var(--blue)}
+
+/* Kopfbild (Gemälde Max Hellstern, mit Genehmigung) */
+.hero{position:relative;height:clamp(52px,6.5vw,86px);background:#ddd6c8 url(hellstern-kopf.jpg) 50% 42%/max(100%,900px) auto no-repeat;border-bottom:2px solid var(--ink)}
+.hero-credit{position:absolute;right:max(5vw,16px);bottom:6px;font:500 11px Inter,sans-serif;color:#1f1a16;background:rgba(251,248,242,.82);padding:3px 8px;border-radius:4px;text-decoration:none}
+.hero-credit:hover{text-decoration:underline}

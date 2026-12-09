@@ -11,6 +11,9 @@
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').querySelector('thead tr')?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<div class="hero" role="img" aria-label="Kopfbild: Ausschnitt aus einem Gemälde von Max Hellstern">
+ <a class="hero-credit" href="https://www.ricardo.ch/de/a/max-hellstern-swiss-art-selection-1307097094/" target="_blank" rel="noopener noreferrer">Max Hellstern (1927–2019), Ausschnitt ↗</a>
+</div>
 <header class="top band">
  <div class="wrap">
   <div class="bar">
@@ -174,7 +177,7 @@
  </section>
 </main>
 
-<footer class="band"><div class="wrap"><div id="foot">Portal der STWEG Treichlerstrasse 2</div><p class="credit">Bildstreifen: <a href="https://www.invaluable.com/auction-lot/max-hellstern-1927-2019-777-c-e7f4f238ad" target="_blank" rel="noopener noreferrer">Max Hellstern (1927–2019)</a>, Ausschnitt. Max Hellstern war der ursprüngliche Besitzer des Hauses. Abbildung mit freundlicher Genehmigung der Rechteinhaber.</p></div></footer>
+<footer class="band"><div class="wrap"><div id="foot">Portal der STWEG Treichlerstrasse 2</div><p class="credit">Bilder: Max Hellstern (1927–2019), Ausschnitte aus zwei Werken (<a href="https://www.ricardo.ch/de/a/max-hellstern-swiss-art-selection-1307097094/" target="_blank" rel="noopener noreferrer">Kopfbild</a>, <a href="https://www.invaluable.com/auction-lot/max-hellstern-1927-2019-777-c-e7f4f238ad" target="_blank" rel="noopener noreferrer">Bildstreifen</a>). Max Hellstern war der ursprüngliche Besitzer des Hauses. Abbildung mit freundlicher Genehmigung der Rechteinhaber.</p></div></footer>
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="projekte.js"></script>
