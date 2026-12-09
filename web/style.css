@@ -134,10 +134,6 @@ input[type=date]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;borde
 .letter{box-shadow:0 1px 0 var(--rule),0 10px 24px -18px rgba(60,40,20,.35)}
 .tabs button,.btn{border-radius:6px}
 .tabs button[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--acc)}
-.cat:nth-child(8n+1) .track i:not(.erw){background:var(--c1)}.cat:nth-child(8n+2) .track i:not(.erw){background:var(--c2)}
-.cat:nth-child(8n+3) .track i:not(.erw){background:var(--c3)}.cat:nth-child(8n+4) .track i:not(.erw){background:var(--c4)}
-.cat:nth-child(8n+5) .track i:not(.erw){background:var(--c5)}.cat:nth-child(8n+6) .track i:not(.erw){background:var(--c6)}
-.cat:nth-child(8n+7) .track i:not(.erw){background:var(--c7)}.cat:nth-child(8n+8) .track i:not(.erw){background:var(--c8)}
 .track{border-radius:2px}.track i{border-radius:2px 1px 3px 1px}
 footer{border-top:2px solid var(--ink)}
 
@@ -171,3 +167,12 @@ ol.trakt .note p{margin:4px 0}
 .trow>.tools{grid-column:1/-1;justify-content:flex-end}
 #vKat,.flist select{width:auto;min-width:11em}
 .vers .proj-desc{margin-bottom:14px}
+
+/* Kategorien: aktuelle Periode oben (bezahlt voll, erwartet schraffiert), Vergleichsperiode als grauer Balken darunter */
+.track.two{height:26px;background:none}
+.track.two::before{content:"";position:absolute;inset:0 0 12px;background:var(--blue3);border-radius:2px}
+.track.two i{bottom:12px}
+.track s{position:absolute;left:0;bottom:0;height:8px;background:var(--mute);opacity:.55;border-radius:1px 2px 2px 1px}
+.cat .num small{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.legend i.vgl{width:14px;height:6px;background:var(--mute);opacity:.55}
+.legend b{font-weight:inherit}

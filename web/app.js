@@ -217,10 +217,11 @@ function renderOwners() {
 function renderCats() {
   const p = cur(), ks = p.kategorien.filter(k => k.total || k.vgl), max = Math.max(1, ...ks.map(k => Math.max(k.total || 0, k.vgl || 0)));
   $('catTitle').textContent = p.vgl ? `Ausgaben nach Kategorie, verglichen mit ${p.vgl}` : 'Ausgaben nach Kategorie';
-  $('lgVgl').hidden = !p.vgl;
+  $('lgVgl').hidden = !p.vgl; $('lgVglT').textContent = p.vgl || ''; $('lgCurT').textContent = (p.per || '') + ' bezahlt';
   $('cats').innerHTML = ks.map(k => { const ist = (k.total || 0) - (k.erw || 0);
     const typ = k.typ === 'Ausgabe' ? '' : ` (${k.typ === 'Minderung' ? 'Abzug' : k.typ === 'Info' ? 'nur Info' : k.typ === 'Erneuerungsfonds' ? 'aus Erneuerungsfonds, nicht im Total' : 'direkt'})`;
-    return `<div class="cat"><span>${esc(k.name)}${esc(typ)}</span><div class="track" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${p.vgl && k.vgl != null ? `<b style="left:${100 * k.vgl / max}%"></b>` : ''}</div><span class="num">${chf(k.total)}</span></div>`; }).join('');
+    const v = p.vgl && k.vgl != null;
+    return `<div class="cat"><span>${esc(k.name)}${esc(typ)}</span><div class="track${v ? ' two' : ''}" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${v ? `<s style="width:${100 * k.vgl / max}%"></s>` : ''}</div><span class="num">${chf(k.total)}${v ? `<small>${esc(p.vgl)}: ${chf(k.vgl)}</small>` : ''}</span></div>`; }).join('');
 }
 function renderDist() {
   const p = cur(), f = k => p.owners.reduce((a, o) => a + (+o[k] || 0), 0);
