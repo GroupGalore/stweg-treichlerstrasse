@@ -6,6 +6,14 @@ Description: >
   Datenablage (S3), API (Lambda) und Mail-Versand (SES). Wird von GitHub Actions ausgerollt.
 
 Parameters:
+  SiteDomain:
+    Type: String
+    Default: ""
+    Description: Eigene Adresse des Portals (z. B. treichlerstrasse2.group-galore.com), leer = nur CloudFront-Adresse
+  SiteCertificateArn:
+    Type: String
+    Default: ""
+    Description: ACM-Zertifikat in us-east-1 fuer die eigene Adresse
   CognitoEmail:
     Type: String
     Default: ses
@@ -33,6 +41,7 @@ Globals:
 
 Conditions:
   UseCognitoEmail: !Equals [!Ref CognitoEmail, cognito]
+  HasDomain: !And [!Not [!Equals [!Ref SiteDomain, ""]], !Not [!Equals [!Ref SiteCertificateArn, ""]]]
 
 Resources:
   # ------------------------------------------------------------------ Daten
@@ -54,7 +63,7 @@ Resources:
         Rules: [{ObjectOwnership: BucketOwnerEnforced}]
       CorsConfiguration:
         CorsRules:
-          - AllowedOrigins: [!Sub "https://${Distribution.DomainName}"]
+          - AllowedOrigins: !If [HasDomain, [!Sub "https://${Distribution.DomainName}", !Sub "https://${SiteDomain}"], [!Sub "https://${Distribution.DomainName}"]]
             AllowedMethods: [GET, PUT]
             AllowedHeaders: ["*"]
             MaxAge: 3000
@@ -94,6 +103,13 @@ Resources:
         DefaultRootObject: index.html
         PriceClass: PriceClass_100
         HttpVersion: http2and3
+        Aliases: !If [HasDomain, [!Ref SiteDomain], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref SiteCertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - !Ref AWS::NoValue
         Origins:
           - Id: site
             DomainName: !GetAtt SiteBucket.RegionalDomainName
@@ -201,7 +217,7 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       CorsConfiguration:
-        AllowOrigins: [!Sub "https://${Distribution.DomainName}"]
+        AllowOrigins: !If [HasDomain, [!Sub "https://${Distribution.DomainName}", !Sub "https://${SiteDomain}"], [!Sub "https://${Distribution.DomainName}"]]
         AllowHeaders: [authorization, content-type]
         AllowMethods: [GET, POST, PUT, DELETE, OPTIONS]
         MaxAge: 600
@@ -228,7 +244,7 @@ Resources:
           USER_POOL_ID: !Ref UserPool
           SENDER: !Ref SenderEmail
           SES_REGION: !Ref CognitoSesRegion  # Versand ueber Frankfurt (Domain-Signatur dort bestaetigt)
-          SITE_URL: !Sub "https://${Distribution.DomainName}"
+          SITE_URL: !If [HasDomain, !Sub "https://${SiteDomain}", !Sub "https://${Distribution.DomainName}"]
       Policies:
         - S3CrudPolicy: {BucketName: !Ref DataBucket}
         - Statement:
@@ -288,7 +304,9 @@ Resources:
 
 Outputs:
   SiteUrl:
-    Value: !Sub "https://${Distribution.DomainName}"
+    Value: !If [HasDomain, !Sub "https://${SiteDomain}", !Sub "https://${Distribution.DomainName}"]
+  CloudFrontDomain:
+    Value: !GetAtt Distribution.DomainName
   SiteBucket:
     Value: !Ref SiteBucket
   DistributionId:

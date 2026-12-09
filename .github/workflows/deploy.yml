@@ -33,6 +33,8 @@ jobs:
       sender: ${{ steps.c.outputs.sender }}
       admin: ${{ steps.c.outputs.admin }}
       cognitoemail: ${{ steps.c.outputs.cognitoemail }}
+      sitedomain: ${{ steps.c.outputs.sitedomain }}
+      sitecert: ${{ steps.c.outputs.sitecert }}
     steps:
       - uses: actions/checkout@v4
       - name: Konfiguration laden (GitHub-Variablen oder infra/deploy.env)
@@ -49,6 +51,8 @@ jobs:
           echo "sender=${V_SENDER:-${SENDER_EMAIL:-}}" >> "$GITHUB_OUTPUT"
           echo "admin=${V_ADMIN:-${ADMIN_EMAIL:-}}" >> "$GITHUB_OUTPUT"
           echo "cognitoemail=${COGNITO_EMAIL:-ses}" >> "$GITHUB_OUTPUT"
+          echo "sitedomain=${SITE_DOMAIN:-}" >> "$GITHUB_OUTPUT"
+          echo "sitecert=${SITE_CERT_ARN:-}" >> "$GITHUB_OUTPUT"
           [ -n "${V_ROLE:-${AWS_ROLE_ARN:-}}" ] || echo "::notice::Noch keine AWS-Konfiguration - Ausrollen wird uebersprungen."
 
   deploy:
@@ -62,6 +66,8 @@ jobs:
       SENDER: ${{ needs.config.outputs.sender }}
       ADMIN: ${{ needs.config.outputs.admin }}
       COGNITO_EMAIL: ${{ needs.config.outputs.cognitoemail }}
+      SITE_DOMAIN: ${{ needs.config.outputs.sitedomain }}
+      SITE_CERT_ARN: ${{ needs.config.outputs.sitecert }}
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
@@ -127,7 +133,7 @@ jobs:
           sam build --template-file infra/template.yaml
           sam deploy --stack-name "$STACK" --resolve-s3 --capabilities CAPABILITY_IAM \
             --no-confirm-changeset --no-fail-on-empty-changeset \
-            --parameter-overrides SenderEmail="$SENDER" AdminEmail="$ADMIN" CognitoEmail="${COGNITO_EMAIL:-ses}"
+            --parameter-overrides SenderEmail="$SENDER" AdminEmail="$ADMIN" CognitoEmail="${COGNITO_EMAIL:-ses}" SiteDomain="${SITE_DOMAIN:-}" SiteCertificateArn="${SITE_CERT_ARN:-}"
       - name: Website ausrollen
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
