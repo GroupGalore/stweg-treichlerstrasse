@@ -143,3 +143,4 @@ footer{border-top:2px solid var(--ink)}
 
 .unit{outline:none}.unit:focus-visible rect{stroke:var(--acc)}
 #house{user-select:none;-webkit-user-select:none}
+.credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}.credit a:hover{color:var(--blue)}
