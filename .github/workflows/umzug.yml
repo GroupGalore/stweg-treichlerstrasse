@@ -168,4 +168,7 @@ jobs:
           for H in treichlerstrasse2.group-galore.com $V.treichlerstrasse2.group-galore.com $V.group-galore.com $V.treichlerstrasse2.treichlerstrasse2.group-galore.com $V.treichlerstrasse2.group-galore.com.group-galore.com www.treichlerstrasse2.group-galore.com; do
             echo "DNS $H: strato=[$(dig +short CNAME $H @$NS)] oeffentlich=[$(dig +short CNAME $H @1.1.1.1)] A=[$(dig +short A $H @$NS | tr '\n' ' ')] SOA=[$(dig +short SOA group-galore.com @$NS)]"
           done
+          echo "Zertifikat der Seite: $(echo | openssl s_client -connect treichlerstrasse2.group-galore.com:443 -servername treichlerstrasse2.group-galore.com 2>/dev/null | openssl x509 -noout -subject -enddate 2>/dev/null | tr '\n' ' ')"
+          echo "HTTP: $(curl -s -o /dev/null -w '%{http_code}' https://treichlerstrasse2.group-galore.com/ || echo Fehler)"
+          echo "CloudFront: $(z cloudfront list-distributions --query "DistributionList.Items[?contains(to_string(Aliases.Items), 'treichlerstrasse2')].Status" --output text)"
           echo "Portal-Ziel (CNAME): $(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue" --output text)"
