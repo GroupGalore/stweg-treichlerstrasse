@@ -10,6 +10,8 @@ Daten liegen als JSON/PDF im privaten Bucket DATA_BUCKET:
   data/mieter.json               Haus-Infos fuer alle
   data/sendlog.json              Versandprotokoll (nur Verwaltung)
   pdf/<Periode>/<Eigentuemer>.pdf
+  data/versammlungen.json        Versammlungen mit Traktanden; Dateien unter versammlungen/<id>/
+  data/nachrichten/<id>/<m>.json Nachrichten der Eigentuemer zu einer Versammlung
 """
 import base64
 import html
@@ -333,6 +335,11 @@ def upload_key(name):
     m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2}|x)-(d\d{1,2})\.([a-z]{3,4})$", name)
     if m and m.group(4) in DATEI_TYPEN:
         return f"projekte/{m.group(1)}/{m.group(2)}/{m.group(3)}.{m.group(4)}", DATEI_TYPEN[m.group(4)]
+    if name == "versammlungen.json":
+        return "data/versammlungen.json", "application/json"
+    m = re.match(r"^vers-(v[0-9a-f]{8})-(d\d{1,2})\.([a-z]{3,4})$", name)
+    if m and m.group(3) in DATEI_TYPEN:
+        return f"versammlungen/{m.group(1)}/{m.group(2)}.{m.group(3)}", DATEI_TYPEN[m.group(3)]
     m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2})\.pdf$", name)
     if m:
         return f"projekte/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
@@ -629,6 +636,100 @@ def project_mail(proj, owners, o, art):
     return subject, "".join(parts)
 
 
+# ------------------------------------------------------------------ Versammlungen
+VID_RE = re.compile(r"^v[0-9a-f]{8}$")
+MID_RE = re.compile(r"^m\d{14}[0-9a-f]{6}$")
+VERS_STATUS = ("entwurf", "geplant", "durchgefuehrt")
+VERS_ART = {"ordentlich": "Ordentliche Versammlung", "ausserordentlich": "Ausserordentliche Versammlung"}
+DATEI_KAT = {"einladung": "Einladung", "protokoll": "Protokoll", "beilage": "Beilage"}
+NACHRICHT_ART = {"nachricht": "Nachricht", "antrag": "Antrag zur Traktandenliste", "protokoll": "Bemerkung zum Protokoll"}
+MAX_NACHRICHT = 4000
+
+
+def load_meetings():
+    return get_json("data/versammlungen.json", {"versammlungen": []})["versammlungen"]
+
+
+def save_meetings(lst):
+    put_json("data/versammlungen.json", {"versammlungen": lst})
+
+
+def find_meeting(lst, vid, admin=True):
+    if not VID_RE.match(vid or ""):
+        raise HttpError(400, "Ungültige Versammlung")
+    for v in lst:
+        if v["id"] == vid and (admin or v.get("status") != "entwurf"):
+            return v
+    raise HttpError(404, "Versammlung nicht gefunden")
+
+
+def clean_meeting(b, old=None):
+    v = dict(old or {})
+    d = str(b.get("datum") or "")
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+        raise HttpError(400, "Bitte ein Datum angeben")
+    z = str(b.get("zeit") or "")
+    if z and not re.match(r"^\d{2}:\d{2}$", z):
+        raise HttpError(400, "Ungültige Uhrzeit")
+    v.update(datum=d, zeit=z, ort=str(b.get("ort") or "")[:200].strip(),
+             art=b.get("art") if b.get("art") in VERS_ART else "ordentlich",
+             titel=str(b.get("titel") or "")[:160].strip(),
+             status=b.get("status") if b.get("status") in VERS_STATUS else (v.get("status") or "entwurf"),
+             hinweis=str(b.get("hinweis") or "")[:4000].strip())
+    tr = []
+    for t in (b.get("traktanden") or [])[:40]:
+        titel = str(t.get("titel") or "").strip()[:200]
+        if titel:
+            tr.append({"titel": titel, "text": str(t.get("text") or "").strip()[:4000],
+                       "projekt": t.get("projekt") if PID_RE.match(str(t.get("projekt") or "")) else ""})
+    v["traktanden"] = tr
+    ds = clean_dateien(b.get("dateien"))
+    kats = {str(x.get("id")): x.get("kat") for x in (b.get("dateien") or [])}
+    for x in ds:
+        x["kat"] = kats.get(x["id"]) if kats.get(x["id"]) in DATEI_KAT else "beilage"
+    v["dateien"] = ds
+    return v
+
+
+def load_messages(vid):
+    out, token = [], None
+    while True:
+        kw = {"Bucket": BUCKET, "Prefix": f"data/nachrichten/{vid}/"}
+        if token:
+            kw["ContinuationToken"] = token
+        r = s3().list_objects_v2(**kw)
+        for o in r.get("Contents", []):
+            m = get_json(o["Key"])
+            if m:
+                out.append(m)
+        token = r.get("NextContinuationToken")
+        if not token:
+            return sorted(out, key=lambda m: m["id"])
+
+
+def message_view(m, user, admin):
+    x = {k: m.get(k) for k in ("id", "zeit", "text", "art", "von", "owner", "traktandum")}
+    x["eigene"] = m.get("email") == user["email"] or (bool(user["owner"]) and m.get("owner") == user["owner"] and m.get("von") != "Verwaltung")
+    x["loeschbar"] = admin or x["eigene"]
+    return x
+
+
+def meeting_view(v, user, admin, with_messages=True):
+    x = dict(v)
+    x["artText"] = VERS_ART.get(v.get("art"), "")
+    x["vorbei"] = v.get("datum", "") < now_ch().date().isoformat()
+    if with_messages:
+        x["nachrichten"] = [message_view(m, user, admin) for m in load_messages(v["id"])]
+    return x
+
+
+def meeting_sort(lst):
+    today = now_ch().date().isoformat()
+    kommend = sorted([v for v in lst if v.get("datum", "") >= today and v.get("status") != "durchgefuehrt"], key=lambda v: v["datum"])
+    rest = sorted([v for v in lst if v not in kommend], key=lambda v: v.get("datum", ""), reverse=True)
+    return kommend + rest
+
+
 # ------------------------------------------------------------------ routes
 def route(method, path, event):
     user = who(event)
@@ -735,6 +836,72 @@ def route(method, path, event):
                 "zeit": datetime.now(timezone.utc).isoformat(timespec="seconds"), "email": user["email"]}
         put_json(f"data/votes/{proj['id']}/{user['owner']}.json", vote)
         return project_view(proj, owners, user, admin)
+
+    # ---------------- Versammlungen (Eigentümer und Verwaltung)
+    if method == "GET" and path == "/api/versammlungen":
+        need(user, "verwaltung", "eigentuemer")
+        lst = [v for v in load_meetings() if admin or v.get("status") != "entwurf"]
+        projekte = {p["id"]: p["titel"] for p in load_projects() if admin or p.get("status") != "entwurf"}
+        return {"versammlungen": [meeting_view(v, user, admin) for v in meeting_sort(lst)],
+                "projekte": projekte, "kategorien": DATEI_KAT, "arten": VERS_ART, "nachrichtArten": NACHRICHT_ART}
+
+    if method == "GET" and path == "/api/versammlung-datei":
+        need(user, "verwaltung", "eigentuemer")
+        q = event.get("queryStringParameters") or {}
+        v = find_meeting(load_meetings(), q.get("id", ""), admin)
+        d = next((x for x in v.get("dateien", []) if x["id"] == q.get("d")), None)
+        key = f"versammlungen/{v['id']}/{d['id']}.{d['ext']}" if d else ""
+        if not d or not exists(key):
+            raise HttpError(404, "Datei nicht gefunden")
+        fn = re.sub(r"[^A-Za-z0-9._ -]+", "-", d["name"]).strip() or f"{d['id']}.{d['ext']}"
+        if not fn.lower().endswith("." + d["ext"]):
+            fn += "." + d["ext"]
+        disp = "inline" if q.get("inline") and d["ext"] in BILDER + ("pdf",) else "attachment"
+        url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
+            "Bucket": BUCKET, "Key": key, "ResponseContentType": DATEI_TYPEN[d["ext"]],
+            "ResponseContentDisposition": f'{disp}; filename="{fn}"'})
+        return {"url": url}
+
+    m = re.match(r"^/api/versammlungen/(v[0-9a-f]{8})/nachrichten$", path)
+    if method == "POST" and m:
+        need(user, "verwaltung", "eigentuemer")
+        v = find_meeting(load_meetings(), m.group(1), admin)
+        b = body_of(event)
+        text = str(b.get("text") or "").strip()
+        if not text:
+            raise HttpError(400, "Bitte eine Nachricht eingeben")
+        if len(text) > MAX_NACHRICHT:
+            raise HttpError(400, f"Die Nachricht ist zu lang (höchstens {MAX_NACHRICHT} Zeichen)")
+        if not admin and not OWNER_RE.match(user["owner"] or ""):
+            raise HttpError(403, "Ihr Zugang ist keinem Eigentümer zugeordnet")
+        if len(load_messages(v["id"])) >= 500:
+            raise HttpError(409, "Zu dieser Versammlung sind keine weiteren Nachrichten möglich")
+        von = "Verwaltung" if admin and b.get("alsVerwaltung", True) else ""
+        if not von:
+            docs = [d for d in list_periods() if d.get("status") != "archiv"] or list_periods()
+            owners = docs[-1].get("owners", []) if docs else []
+            von = next((o.get("kurz") for o in owners if o.get("id") == user["owner"]), None) or user["owner"]
+        tr = b.get("traktandum")
+        tr = int(tr) if isinstance(tr, int) and 0 < tr <= len(v.get("traktanden", [])) else None
+        ts = datetime.now(timezone.utc)
+        msg = {"id": "m" + ts.strftime("%Y%m%d%H%M%S") + secrets.token_hex(3), "zeit": ts.isoformat(timespec="seconds"),
+               "text": text, "art": b.get("art") if b.get("art") in NACHRICHT_ART else "nachricht",
+               "von": von, "owner": "" if von == "Verwaltung" else user["owner"], "email": user["email"], "traktandum": tr}
+        put_json(f"data/nachrichten/{v['id']}/{msg['id']}.json", msg)
+        return meeting_view(v, user, admin)
+
+    m = re.match(r"^/api/versammlungen/(v[0-9a-f]{8})/nachrichten/(m\d{14}[0-9a-f]{6})$", path)
+    if method == "DELETE" and m:
+        need(user, "verwaltung", "eigentuemer")
+        v = find_meeting(load_meetings(), m.group(1), admin)
+        key = f"data/nachrichten/{v['id']}/{m.group(2)}.json"
+        msg = get_json(key)
+        if not msg:
+            raise HttpError(404, "Nachricht nicht gefunden")
+        if not message_view(msg, user, admin)["loeschbar"]:
+            raise HttpError(403, "Nur eigene Nachrichten können gelöscht werden")
+        s3().delete_object(Bucket=BUCKET, Key=key)
+        return meeting_view(v, user, admin)
 
     if not path.startswith("/api/admin/"):
         raise HttpError(404, "Unbekannte Adresse")
@@ -917,6 +1084,32 @@ def route(method, path, event):
             except ClientError as err:
                 results.append({"owner": o["id"], "ok": False, "error": err.response["Error"].get("Message", "SES-Fehler")})
         return {"results": results}
+
+    if method == "POST" and path == "/api/admin/versammlungen":
+        lst = load_meetings()
+        if b.get("id"):
+            old = find_meeting(lst, b["id"])
+            new = clean_meeting(b, old)
+            lst[lst.index(old)] = new
+            gone = {(d["id"], d["ext"]) for d in old.get("dateien", [])} - {(d["id"], d["ext"]) for d in new["dateien"]}
+            for did, ext in gone:
+                s3().delete_object(Bucket=BUCKET, Key=f"versammlungen/{new['id']}/{did}.{ext}")
+        else:
+            new = clean_meeting(b)
+            new.update(id="v" + secrets.token_hex(4), erstellt=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            lst.append(new)
+        save_meetings(lst)
+        return meeting_view(new, user, True)
+
+    if method == "DELETE" and path == "/api/admin/versammlungen":
+        lst = load_meetings()
+        v = find_meeting(lst, b.get("id"))
+        lst.remove(v)
+        save_meetings(lst)
+        for prefix in (f"versammlungen/{v['id']}/", f"data/nachrichten/{v['id']}/"):
+            for o in s3().list_objects_v2(Bucket=BUCKET, Prefix=prefix).get("Contents", []):
+                s3().delete_object(Bucket=BUCKET, Key=o["Key"])
+        return {"ok": True}
 
     if method == "POST" and path == "/api/admin/upload-url":
         key, ctype = upload_key(str(b.get("name", "")))

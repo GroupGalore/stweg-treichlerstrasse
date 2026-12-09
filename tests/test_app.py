@@ -242,3 +242,51 @@ def test_projekt_dateien(env):
     assert adm("GET", "/api/projekt-datei", q={"id": pid, "a": "x", "d": "d1"})[0] == 200
     adm("POST", "/api/admin/projekte", dict(p, dateien=[]))
     assert not app.exists(f"projekte/{pid}/x/d1.png")
+
+
+def test_versammlungen(env):
+    app, _ = env
+    adm = lambda m, p, b=None, q=None: call(app, m, p, ["verwaltung"], email="v@example.ch", body=b, query=q)
+    own = lambda m, p, o="E1", email="anna@example.ch", b=None, q=None: call(app, m, p, ["eigentuemer"], owner=o, email=email, body=b, query=q)
+    assert adm("POST", "/api/admin/versammlungen", {"titel": "ohne Datum"})[0] == 400
+    s, v = adm("POST", "/api/admin/versammlungen", {"datum": "2099-12-16", "zeit": "19:00", "ort": "Waschküche",
+               "traktanden": [{"titel": "Begrüssung"}, {"titel": "Abrechnung", "text": "II-2026"}, {"titel": ""}]})
+    vid = v["id"]
+    assert s == 200 and v["status"] == "entwurf" and len(v["traktanden"]) == 2 and v["nachrichten"] == []
+    # Entwurf: fuer Eigentuemer unsichtbar
+    assert own("GET", "/api/versammlungen")[1]["versammlungen"] == []
+    assert own("POST", f"/api/versammlungen/{vid}/nachrichten", b={"text": "Hallo"})[0] == 404
+    assert call(app, "GET", "/api/versammlungen", ["mieter"])[0] == 403
+    # Protokoll einer frueheren Versammlung mit Datei
+    s, alt = adm("POST", "/api/admin/versammlungen", {"datum": "2025-12-10", "status": "durchgefuehrt"})
+    up = adm("POST", "/api/admin/upload-url", {"name": f"vers-{alt['id']}-d1.pdf"})[1]
+    assert up["key"] == f"versammlungen/{alt['id']}/d1.pdf"
+    app.s3().put_object(Bucket="daten", Key=up["key"], Body=b"%PDF")
+    adm("POST", "/api/admin/versammlungen", dict(alt, dateien=[{"id": "d1", "ext": "pdf", "name": "Protokoll 2025", "kat": "protokoll"}]))
+    v["status"] = "geplant"
+    adm("POST", "/api/admin/versammlungen", v)
+    lst = own("GET", "/api/versammlungen")[1]["versammlungen"]
+    assert [x["id"] for x in lst] == [vid, alt["id"]] and lst[1]["dateien"][0]["kat"] == "protokoll" and lst[1]["vorbei"]
+    s, r = own("GET", "/api/versammlung-datei", q={"id": alt["id"], "d": "d1"})
+    assert s == 200 and "Protokoll%202025.pdf" in r["url"] or "Protokoll 2025.pdf" in r["url"]
+    # Nachrichten
+    assert own("POST", f"/api/versammlungen/{vid}/nachrichten", b={"text": "  "})[0] == 400
+    s, x = own("POST", f"/api/versammlungen/{vid}/nachrichten", b={"text": "Bitte Velokeller traktandieren", "art": "antrag", "traktandum": 2})
+    assert s == 200 and x["nachrichten"][0]["von"] == "Muster, Anna" and x["nachrichten"][0]["eigene"] and x["nachrichten"][0]["traktandum"] == 2
+    assert "email" not in x["nachrichten"][0]
+    mid = x["nachrichten"][0]["id"]
+    # anderer Eigentuemer sieht sie, darf sie nicht loeschen
+    y = own("GET", "/api/versammlungen", o="E2", email="ben@example.ch")[1]["versammlungen"][0]["nachrichten"][0]
+    assert not y["eigene"] and not y["loeschbar"]
+    assert own("DELETE", f"/api/versammlungen/{vid}/nachrichten/{mid}", o="E2", email="ben@example.ch")[0] == 403
+    # zweite Adresse desselben Eigentuemers darf
+    assert own("GET", "/api/versammlungen", email="anna2@example.ch")[1]["versammlungen"][0]["nachrichten"][0]["loeschbar"]
+    s, x = adm("POST", f"/api/versammlungen/{vid}/nachrichten", {"text": "Ist vorgemerkt."})
+    assert x["nachrichten"][1]["von"] == "Verwaltung"
+    assert own("DELETE", f"/api/versammlungen/{vid}/nachrichten/{mid}")[0] == 200
+    assert len(adm("GET", "/api/versammlungen")[1]["versammlungen"][0]["nachrichten"]) == 1
+    # Loeschen der Versammlung entfernt Dateien und Nachrichten
+    assert adm("DELETE", "/api/admin/versammlungen", {"id": alt["id"]})[0] == 200
+    assert not app.exists(f"versammlungen/{alt['id']}/d1.pdf")
+    adm("DELETE", "/api/admin/versammlungen", {"id": vid})
+    assert app.s3().list_objects_v2(Bucket="daten", Prefix="data/nachrichten/").get("KeyCount", 0) == 0
