@@ -1,13 +1,15 @@
 """Erstellt je Eigentuemer ein PDF (Rechnung + Akonto-Schreiben seiner Wohnungen) aus der Excel-Abrechnung.
 
-Aufruf:  python tools/make_pdfs.py AUSGABE_ORDNER Abrechnung.xlsx period-<Periode>.json
+Aufruf:  python tools/make_pdfs.py AUSGABE_ORDNER Abrechnung.xlsx period-<Periode>.json [ANHANG.pdf ...]
+Optionale Anhaenge (z.B. Bankverbindung, QR-Zahlteil) werden jedem PDF hinten angefuegt.
+Die Anhaenge gehoeren nicht ins Repo, sie liegen beim Verwalter.
 Braucht LibreOffice (soffice) und pypdf. Ergebnis: rg-<Periode>-<ID>.pdf
 """
 import json, os, subprocess, sys, tempfile
 from pypdf import PdfReader, PdfWriter
 
 
-def main(dest, xlsx, period_json):
+def main(dest, xlsx, period_json, *anhang):
     doc = json.load(open(period_json))
     per = doc["per"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -27,12 +29,15 @@ def main(dest, xlsx, period_json):
         w = PdfWriter()
         for i in rg[:1] + ak:
             w.add_page(reader.pages[i])
+        for a in anhang:
+            for pg in PdfReader(a).pages:
+                w.add_page(pg)
         out = os.path.join(dest, f"rg-{per}-{o['id']}.pdf")
         with open(out, "wb") as f:
             w.write(f)
-        print(out, "Seiten:", 1 + len(ak))
+        print(out, "Seiten:", len(w.pages))
 
 
 if __name__ == "__main__":
     os.makedirs(sys.argv[1], exist_ok=True)
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:])
