@@ -146,7 +146,9 @@ function drawHouse() {
   const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
   const fh = (ground - bodyTop) / tot, x0 = m + 8, x1 = W - m - 8, half = (x1 - x0) / 2;
   let y = bodyTop, out = '';
-  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} Z" fill="var(--blue)"/>`;
+  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs>`;
+  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} Z" fill="var(--c1)" filter="url(#h-rough)"/>`;
+  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" filter="url(#h-rough)"/>`;
   out += `<path d="M${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} L${W / 2} ${bodyTop + 2} Z" fill="#000" opacity=".18"/>`;
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
@@ -154,11 +156,12 @@ function drawHouse() {
     const ux = x0 + i * half + 3, uy = y + 3, uw = half - 6, uh = h - 6;
     if (!u) { out += `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
     const o = ownerOf(u.owner), on = u.owner === S.owner, share = p.totals.total * u.wq;
-    const fill = on ? 'var(--blue)' : 'var(--blue2)', ink = on ? '#fff' : 'var(--ink)', stroke = on ? 'var(--blue)' : 'var(--card)';
+    const col = `var(--c${((u.nr - 1) % 8) + 1})`;
+    const fill = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`, ink = on ? '#fff' : 'var(--ink)', stroke = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`;
     const nm = narrow ? surname(o?.kurz) : (o?.kurz || '');
     const click = isAdmin() ? ' class="unit" tabindex="0" role="button"' : '';
-    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" rx="3" fill="${fill}"/>` +
-      `<rect x="${ux}" y="${uy + uh - 5}" width="${uw}" height="5" fill="#000" opacity=".12"/>` +
+    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/>` +
+      `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>` +
       `<text x="${ux + 12}" y="${uy + 20}" font-size="13" fill="${ink}" style="stroke:${stroke}">${esc(u.kurz)} · ${pct(u.wq)}</text>` +
       `<text x="${ux + 12}" y="${uy + 40}" font-size="${narrow ? 13 : 15}" font-weight="600" fill="${ink}" style="stroke:${stroke}">${esc(nm)}</text>` +
       (uh > 62 ? `<text x="${ux + 12}" y="${uy + 60}" font-size="14" fill="${ink}" style="stroke:${stroke}">${esc(chf(share))}</text>` : '') + `</g>`;
