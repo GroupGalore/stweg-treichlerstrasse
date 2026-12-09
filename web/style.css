@@ -126,7 +126,9 @@ input[type=date]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;borde
 .flist{list-style:none;margin:0 0 8px;padding:0}.flist li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-bottom:1px solid var(--rule);font-size:15px}.flist .btn{min-height:36px}
 
 /* Fries unter dem Kopfbereich: Farbfelder mit Pinselkontur */
-.frieze{display:block;width:100%;height:clamp(46px,6vw,78px);margin-top:-1px}
+.frieze{display:block;width:100%;height:clamp(52px,6.5vw,86px);margin-top:-1px}
+.frieze.art{background:var(--c2) url(hellstern-band.jpg) 40% 38%/max(100%,900px) auto no-repeat;border-block:2px solid var(--ink)}
+.credit{margin:10px 0 0;font-size:13px;color:var(--mute)}
 .frieze svg{display:block;width:100%;height:100%}
 .fig{background:var(--card) var(--grain)}
 .letter{box-shadow:0 1px 0 var(--rule),0 10px 24px -18px rgba(60,40,20,.35)}
