@@ -300,6 +300,25 @@ def invite(email, role):
     send_mail(email, "Ihr Zugang zum Portal Treichlerstrasse 2", body)
 
 
+def note_visit(email):
+    """Merkt sich erste und letzte Anmeldung (Portalbesuch) je Zugang; neuer Besuch nach 30 Minuten Pause."""
+    email = (email or "").strip().lower()
+    if not EMAIL_RE.match(email):
+        return
+    try:
+        key = f"data/zugriffe/{email}.json"
+        z = get_json(key, {}) or {}
+        now = datetime.now(timezone.utc)
+        last = z.get("letzte")
+        if not last or (now - datetime.fromisoformat(last)).total_seconds() > 1800:
+            z["besuche"] = int(z.get("besuche") or 0) + 1
+        z.setdefault("erste", now.isoformat(timespec="seconds"))
+        z["letzte"] = now.isoformat(timespec="seconds")
+        put_json(key, z)
+    except Exception as ex:  # Protokoll darf die Anmeldung nie verhindern
+        print("Zugriff nicht vermerkt:", type(ex).__name__)
+
+
 def list_users():
     users, token = [], None
     while True:
@@ -310,8 +329,10 @@ def list_users():
         for u in r.get("Users", []):
             a = {x["Name"]: x["Value"] for x in u.get("Attributes", [])}
             groups = [g["GroupName"] for g in idp().admin_list_groups_for_user(UserPoolId=POOL, Username=u["Username"]).get("Groups", [])]
+            z = get_json(f"data/zugriffe/{a.get('email', '').lower()}.json", {}) or {}
             users.append({"email": a.get("email", ""), "role": groups[0] if groups else "", "owner": a.get("custom:owner", ""),
-                          "unit": a.get("custom:unit", ""), "status": u.get("UserStatus"), "enabled": u.get("Enabled", True)})
+                          "unit": a.get("custom:unit", ""), "status": u.get("UserStatus"), "enabled": u.get("Enabled", True),
+                          "erste": z.get("erste"), "letzte": z.get("letzte"), "besuche": z.get("besuche", 0)})
         token = r.get("PaginationToken")
         if not token:
             return sorted(users, key=lambda x: (ROLES.index(x["role"]) if x["role"] in ROLES else 9, x["email"]))
@@ -738,6 +759,7 @@ def route(method, path, event):
     admin = "verwaltung" in user["groups"]
 
     if method == "GET" and path == "/api/me":
+        note_visit(user["email"])
         return {"email": user["email"], "roles": user["groups"], "owner": user["owner"], "unit": user["unit"]}
 
     if method == "GET" and path == "/api/periods":

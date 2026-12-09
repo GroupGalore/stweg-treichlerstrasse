@@ -290,3 +290,11 @@ def test_versammlungen(env):
     assert not app.exists(f"versammlungen/{alt['id']}/d1.pdf")
     adm("DELETE", "/api/admin/versammlungen", {"id": vid})
     assert app.s3().list_objects_v2(Bucket="daten", Prefix="data/nachrichten/").get("KeyCount", 0) == 0
+
+
+def test_zugriffe(env):
+    app, _ = env
+    call(app, "GET", "/api/me", ["eigentuemer"], owner="E1", email="Anna@Example.ch")
+    call(app, "GET", "/api/me", ["eigentuemer"], owner="E1", email="anna@example.ch")
+    z = app.get_json("data/zugriffe/anna@example.ch.json")
+    assert z["besuche"] == 1 and z["erste"] and z["letzte"]

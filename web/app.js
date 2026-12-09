@@ -321,8 +321,11 @@ function renderUsers() {
   const us = S.admin?.users || [], p = cur();
   $('usersTitle').textContent = `Bestehende Zugänge (${us.length})`;
   const who = u => u.role === 'eigentuemer' ? (p?.owners.find(o => o.id === u.owner)?.kurz || u.owner) : u.role === 'mieter' ? (p?.einheiten.find(x => String(x.nr) === String(u.unit))?.kurz || '') : '';
-  $('users').innerHTML = `<thead><tr><th>E-Mail</th><th>Rolle</th><th>Zuordnung</th><th></th></tr></thead><tbody>` +
-    us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLE[u.role] || '–')}</td><td>${esc(who(u))}</td><td>${u.email === S.me.email ? '<span class="note">Sie</span>' : `<button class="btn" data-del="${esc(u.email)}">Löschen</button>`}</td></tr>`).join('') + '</tbody>';
+  const ts = iso => { const d = new Date(iso); return `${dmy(iso.slice(0, 10))} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const seen = us.filter(u => u.letzte).length;
+  $('usersTitle').textContent = `Bestehende Zugänge (${us.length}, davon ${seen} schon im Portal)`;
+  $('users').innerHTML = `<thead><tr><th>E-Mail</th><th>Rolle</th><th>Zuordnung</th><th>Zuletzt im Portal</th><th></th></tr></thead><tbody>` +
+    us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLE[u.role] || '–')}</td><td>${esc(who(u))}</td><td>${u.letzte ? `${esc(ts(u.letzte))}<br><span class="note">${u.besuche}× seit ${esc(dmy(u.erste.slice(0, 10)))}</span>` : '<span class="note">noch nie</span>'}</td><td>${u.email === S.me.email ? '<span class="note">Sie</span>' : `<button class="btn" data-del="${esc(u.email)}">Löschen</button>`}</td></tr>`).join('') + '</tbody>';
 }
 $('uRole').addEventListener('change', () => { $('uOwnerRow').hidden = $('uRole').value !== 'eigentuemer'; $('uUnitRow').hidden = $('uRole').value !== 'mieter'; });
 $('userForm').addEventListener('submit', async ev => {
