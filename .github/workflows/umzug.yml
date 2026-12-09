@@ -163,4 +163,8 @@ jobs:
           if [ "$A" = "None" ] || [ -z "$A" ]; then A=$(z acm request-certificate --region us-east-1 --domain-name $D --validation-method DNS --query CertificateArn --output text); sleep 15; fi
           echo "ARN: $A"
           z acm describe-certificate --region us-east-1 --certificate-arn $A --query "Certificate.{Status:Status,Validierung:DomainValidationOptions[0].ResourceRecord}" --output json
+          NS=$(dig +short NS group-galore.com | head -1)
+          for H in treichlerstrasse2.group-galore.com _3872df3d9978f900b5541507666085a8.treichlerstrasse2.group-galore.com; do
+            echo "DNS $H: strato=[$(dig +short CNAME $H @$NS)] oeffentlich=[$(dig +short CNAME $H @1.1.1.1)] TXT/A=[$(dig +short ANY $H @$NS | head -3 | tr '\n' ' ')]"
+          done
           echo "Portal-Ziel (CNAME): $(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='SiteUrl'].OutputValue" --output text)"
