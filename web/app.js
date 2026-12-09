@@ -121,10 +121,10 @@ window.addEventListener('hashchange', () => { if (S.me) show(location.hash.slice
 
 /* ---------------- Abrechnungen ---------------- */
 function renderTabs() {
-  const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1));
+  const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von < S.periods[b].von ? 1 : -1));
   $('tabs').innerHTML = keys.map(k => `<button type="button" data-p="${esc(k)}" aria-pressed="${k === S.per}">${esc(k)}${S.periods[k].status === 'vorläufig' ? ' · vorläufig' : S.periods[k].status === 'archiv' ? ' · Archiv' : ''}</button>`).join('');
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? cur().owners[0]?.id : S.me.owner; renderAll(); if (S.view === 'verwaltung') renderAdmin(); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? '' : S.me.owner; renderAll(); if (S.view === 'verwaltung') renderAdmin(); });
 function renderHead() {
   const p = cur(), t = p.totals, prov = p.status === 'vorläufig', arch = p.status === 'archiv';
   $('title').textContent = `${p.per}: ${chf(t.total)} ${prov ? 'werden voraussichtlich' : 'wurden'} nach Wertquote verteilt`;
@@ -153,30 +153,37 @@ function drawHouse() {
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
     const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
-    const ux = x0 + i * half + 3, uy = y + 3, uw = half - 6, uh = h - 6;
+    const ux = x0 + i * half + 5, uy = y + 5, uw = half - 10, uh = h - 10;
     if (!u) { out += `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
     const o = ownerOf(u.owner), on = u.owner === S.owner, share = p.totals.total * u.wq;
     const col = `var(--c${((u.nr - 1) % 8) + 1})`;
     const fill = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`, ink = on ? '#fff' : 'var(--ink)', stroke = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`;
     const nm = narrow ? surname(o?.kurz) : (o?.kurz || '');
+    const sn = String(o?.kurz || '').split(',')[0].trim(), mi = (u.mieter || '').trim();
+    const bew = !mi ? '' : (sn && mi.includes(sn) ? 'selbst bewohnt' : (narrow ? mi : `Mieter/in: ${mi}`));
     const click = isAdmin() ? ' class="unit" tabindex="0" role="button"' : '';
-    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/>` +
+    const lines = [[`${u.kurz} · ${pct(u.wq)}`, 12, 400], [nm, narrow ? 13 : 15, 700]];
+    if (bew) lines.push([bew, narrow ? 11.5 : 13, 400, true]);
+    lines.push([chf(share), narrow ? 12.5 : 14, 600]);
+    const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = uy + uh / 2 - (lines.length - 1) * lh / 2 + 4;
+    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/>` +
       `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>` +
-      `<text x="${ux + 12}" y="${uy + 20}" font-size="13" fill="${ink}" style="stroke:${stroke}">${esc(u.kurz)} · ${pct(u.wq)}</text>` +
-      `<text x="${ux + 12}" y="${uy + 40}" font-size="${narrow ? 13 : 15}" font-weight="600" fill="${ink}" style="stroke:${stroke}">${esc(nm)}</text>` +
-      (uh > 62 ? `<text x="${ux + 12}" y="${uy + 60}" font-size="14" fill="${ink}" style="stroke:${stroke}">${esc(chf(share))}</text>` : '') + `</g>`;
+      lines.map(([t, fs, fw, it], i) => `<text x="${cx}" y="${top + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="${fw}"${it ? ' font-style="italic"' : ''} fill="${ink}" style="stroke:${stroke}">${esc(t)}</text>`).join('') + `</g>`;
   }); y += h; });
   out += `<rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="var(--blue3)"/><line x1="0" x2="${W}" y1="${ground}" y2="${ground}" stroke="var(--ink)" stroke-width="2"/>`;
   out += `<text x="${x0}" y="${H - 12}" font-size="13" fill="var(--mute)">${narrow ? 'Anteil je Wohnung' : `Anteil je Wohnung an ${esc(chf(p.totals.total))}`}</text>`;
   houseSvg.innerHTML = out;
 }
 new ResizeObserver(drawHouse).observe($('houseBox'));
-houseSvg.addEventListener('click', e => { const g = e.target.closest('.unit'); if (g) pickOwner(g.dataset.o); });
+houseSvg.addEventListener('click', e => { if (e.detail > 1) return; const g = e.target.closest('.unit'); if (g) pickOwner(g.dataset.o); });
+houseSvg.addEventListener('dblclick', e => { e.preventDefault(); pickOwner(''); });
 houseSvg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const g = e.target.closest('.unit'); if (g) { e.preventDefault(); pickOwner(g.dataset.o); } } });
 
 function renderLetter() {
   const p = cur(), o = ownerOf(S.owner);
-  if (!o) { $('letter').innerHTML = '<p class="empty">Für Ihren Zugang ist keine Abrechnung hinterlegt.</p>'; $('akonto').innerHTML = ''; return; }
+  if (!o) {
+    $('letter').innerHTML = isAdmin() ? '<p class="empty">Wohnung im Hausbild anklicken oder Eigentümer wählen, um die Abrechnung zu sehen.</p>' : '<p class="empty">Für Ihren Zugang ist keine Abrechnung hinterlegt.</p>';
+    $('akonto').innerHTML = ''; $('stmtTitle').textContent = isAdmin() ? 'Abrechnung je Eigentümer' : 'Ihre Abrechnung'; $('pdfBtn').hidden = true; $('pdfNote').textContent = ''; return; }
   const prov = p.status === 'vorläufig', rund = +(o.betrag - o.total).toFixed(2), L = o.lines;
   let rows = `<tr class="hd"><td>Wohneinheit</td><td class="num">Wertquote</td><td class="num">Anteil</td></tr>`;
   rows += L.units.map(u => `<tr><td>${esc(u.lang)}</td><td class="num">${pct(u.wq)}</td><td class="num">${chf(u.anteil)}</td></tr>`).join('');
@@ -204,7 +211,7 @@ $('pdfBtn').addEventListener('click', async () => {
 function renderOwners() {
   const p = cur();
   $('ownerPick').hidden = !isAdmin();
-  $('ownerSel').innerHTML = p.owners.map(o => `<option value="${esc(o.id)}"${o.id === S.owner ? ' selected' : ''}>${esc(o.kurz)}</option>`).join('');
+  $('ownerSel').innerHTML = '<option value="">– bitte wählen –</option>' + p.owners.map(o => `<option value="${esc(o.id)}"${o.id === S.owner ? ' selected' : ''}>${esc(o.kurz)}</option>`).join('');
 }
 function renderCats() {
   const p = cur(), ks = p.kategorien.filter(k => k.total || k.vgl), max = Math.max(1, ...ks.map(k => Math.max(k.total || 0, k.vgl || 0)));
@@ -225,7 +232,7 @@ function renderDist() {
     p.buchungen.map(b => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
   $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
 }
-function pickOwner(id) { if (!ownerOf(id) || !isAdmin()) return; S.owner = id; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
+function pickOwner(id) { if (!isAdmin() || (id && !ownerOf(id))) return; S.owner = id || ''; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
 $('ownerSel').addEventListener('change', e => pickOwner(e.target.value));
 function renderAll() { if (!cur()) return; renderTabs(); renderHead(); renderOwners(); renderLetter(); renderCats(); renderDist(); requestAnimationFrame(drawHouse); }
 
@@ -364,7 +371,7 @@ async function loadData() {
   S.mieter = m || {}; S.periods = {}; p.periods.forEach(d => S.periods[d.per] = d);
   const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von > S.periods[b].von ? 1 : -1));
   if (!S.periods[S.per]) S.per = keys[keys.length - 1] || null;
-  if (!S.owner || !ownerOf(S.owner)) S.owner = isAdmin() ? cur()?.owners[0]?.id : S.me.owner;
+  if (!S.owner || !ownerOf(S.owner)) S.owner = isAdmin() ? '' : S.me.owner;
 }
 async function start() {
   try {

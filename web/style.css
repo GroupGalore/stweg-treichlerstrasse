@@ -36,7 +36,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .fig-row.sub{color:var(--mute);font-size:15px}
 .big{font:700 clamp(36px,5vw,58px)/1 Fraunces,Georgia,serif;color:var(--blue);letter-spacing:-.01em;margin:14px 0 4px;white-space:nowrap}
 .note{color:var(--mute);font-size:14px}
-.fig{position:relative;min-height:470px;background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.fig{position:relative;min-height:640px;background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{paint-order:stroke;stroke:var(--card);stroke-width:3px;font-family:Inter,sans-serif}
 .unit{cursor:pointer}
@@ -85,7 +85,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px
 label.chk input{width:20px;height:20px}
 footer{color:var(--mute);font-size:14px}
 @media(max-width:900px){.lead{grid-template-columns:minmax(0,1fr)}.lead .fig{order:-1}.grid2{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.fig{min-height:380px}.cat{grid-template-columns:minmax(0,1fr) max-content}.cat .track{grid-column:1/-1;grid-row:2}table.data{font-size:13px}table.data th,table.data td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}}
+@media(max-width:600px){.fig{min-height:560px}.cat{grid-template-columns:minmax(0,1fr) max-content}.cat .track{grid-column:1/-1;grid-row:2}table.data{font-size:13px}table.data th,table.data td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.unit rect{transition:fill .25s}}
 
 textarea{font:16px Inter,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid var(--rule);background:var(--card);color:var(--ink);width:100%}
@@ -138,3 +138,6 @@ input[type=date]{font:16px Inter,sans-serif;min-height:44px;padding:0 12px;borde
 .cat:nth-child(8n+7) .track i:not(.erw){background:var(--c7)}.cat:nth-child(8n+8) .track i:not(.erw){background:var(--c8)}
 .track{border-radius:2px}.track i{border-radius:2px 1px 3px 1px}
 footer{border-top:2px solid var(--ink)}
+
+.unit{outline:none}.unit:focus-visible rect{stroke:var(--acc)}
+#house{user-select:none;-webkit-user-select:none}
