@@ -177,3 +177,11 @@ ol.trakt .note p{margin:4px 0}
 .legend i.vgl{width:14px;height:6px;background:var(--mute);opacity:.55}
 .legend b{font-weight:inherit}
 .sect-h+.legend{margin:-4px 0 16px}
+
+/* Bilder von Max Hellstern: Klick zeigt das ganze Werk */
+.zoom{cursor:zoom-in}
+.zoom:focus-visible{outline:3px solid var(--acc);outline-offset:-3px}
+.bild-ov{position:fixed;inset:0;z-index:1000;background:rgba(20,14,24,.88);display:flex;align-items:center;justify-content:center;padding:3vmin;cursor:zoom-out;animation:ovIn .18s ease-out}
+.bild-ov[hidden]{display:none}
+.bild-ov img{max-width:100%;max-height:100%;object-fit:contain;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
+@keyframes ovIn{from{opacity:0}to{opacity:1}}

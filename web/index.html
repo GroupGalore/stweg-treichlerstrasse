@@ -11,7 +11,7 @@
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').querySelector('thead tr')?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div class="hero" role="img" aria-label="Kopfbild: Ausschnitt aus einem Gemälde von Max Hellstern">
+<div class="hero zoom" data-ganz="hellstern-kopf-ganz.jpg" role="button" tabindex="0" aria-label="Kopfbild: Ausschnitt aus einem Gemälde von Max Hellstern. Klicken für das ganze Bild">
  <a class="hero-credit" href="https://www.ricardo.ch/de/a/max-hellstern-swiss-art-selection-1307097094/" target="_blank" rel="noopener noreferrer">Max Hellstern (1927–2019), Ausschnitt ↗</a>
 </div>
 <header class="top band">
@@ -35,7 +35,7 @@
   </div>
  </div>
 </header>
-<div class="frieze art" role="img" aria-label="Bildstreifen: Ausschnitt aus einem Werk von Max Hellstern"></div>
+<div class="frieze art zoom" data-ganz="hellstern-band-ganz.jpg" role="button" tabindex="0" aria-label="Bildstreifen: Ausschnitt aus einem Werk von Max Hellstern. Klicken für das ganze Bild"></div>
 
 <!-- Anmeldung -->
 <section class="band" id="login" hidden>
@@ -188,12 +188,26 @@
 </main>
 
 <footer class="band"><div class="wrap"><div id="foot">Portal der STWEG Treichlerstrasse 2</div><p class="credit">Bilder: Max Hellstern (1927–2019), Ausschnitte aus drei Werken (<a href="https://www.ricardo.ch/de/a/max-hellstern-swiss-art-selection-1307097094/" target="_blank" rel="noopener noreferrer">Kopfbild</a>, <a href="https://www.invaluable.com/auction-lot/max-hellstern-1927-2019-777-c-e7f4f238ad" target="_blank" rel="noopener noreferrer">Bildstreifen</a>, <a href="https://www.ricardo.ch/de/a/radierung-figuren-von-max-hellstern-(id-b5909)-1330418690" target="_blank" rel="noopener noreferrer">Radierung «Figuren»</a>). Max Hellstern war der ursprüngliche Besitzer des Hauses.</p></div></footer>
-<div class="hero foot-art" role="img" aria-label="Abschlussbild: Ausschnitt aus der Radierung «Figuren» von Max Hellstern">
+<div class="hero foot-art zoom" data-ganz="hellstern-fuss-ganz.jpg" role="button" tabindex="0" aria-label="Abschlussbild: Ausschnitt aus der Radierung «Figuren» von Max Hellstern. Klicken für das ganze Bild">
  <a class="hero-credit" href="https://www.ricardo.ch/de/a/radierung-figuren-von-max-hellstern-(id-b5909)-1330418690" target="_blank" rel="noopener noreferrer">Max Hellstern, Radierung «Figuren», Ausschnitt ↗</a>
 </div>
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="projekte.js"></script>
 <script src="versammlungen.js"></script>
+<div id="bildOverlay" class="bild-ov" hidden role="dialog" aria-modal="true" aria-label="Ganzes Bild"><img alt=""></div>
+<script>
+(() => {
+  const ov = document.getElementById('bildOverlay'), img = ov.querySelector('img');
+  const open = el => { img.src = el.dataset.ganz; img.alt = (el.getAttribute('aria-label') || '').split('.')[0].replace('Ausschnitt aus', 'Max Hellstern:'); ov.hidden = false; document.body.style.overflow = 'hidden'; };
+  const close = () => { ov.hidden = true; document.body.style.overflow = ''; };
+  document.querySelectorAll('.zoom').forEach(el => {
+    el.addEventListener('click', e => { if (!e.target.closest('a')) open(el); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(el); } });
+  });
+  ov.addEventListener('click', close);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !ov.hidden) close(); });
+})();
+</script>
 </body>
 </html>
