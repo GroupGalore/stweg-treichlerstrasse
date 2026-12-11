@@ -159,6 +159,20 @@ jobs:
                   s = (c.get('additionalEventData') or {}).get('sub') or (c.get('responseElements') or {}).get('sub')
                   print(e['EventTime'][:16], c['eventName'], c.get('errorCode') or 'ok', sub.get(s, 'unbekannt' if s else '-'), (c.get('requestParameters') or {}).get('challengeName') or (c.get('requestParameters') or {}).get('authFlow') or '')
           PY
+      - name: Ungenutzte SES-Identitaeten in Zuerich entfernen
+        if: inputs.schritt == 'zuerich-weg'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          R=$(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Parameters[?ParameterKey=='CognitoSesRegion'].ParameterValue" --output text)
+          echo "Portal versendet ueber: $R"
+          [ "$R" = "eu-central-1" ] || { echo "Abbruch: Portal nutzt nicht Frankfurt"; exit 1; }
+          echo "Frankfurt:"; z sesv2 list-email-identities --region eu-central-1 --query "EmailIdentities[].[IdentityName,VerificationStatus]" --output text
+          echo "Zuerich vorher:"; z sesv2 list-email-identities --region eu-central-2 --query "EmailIdentities[].[IdentityName,VerificationStatus]" --output text
+          for I in $(z sesv2 list-email-identities --region eu-central-2 --query "EmailIdentities[].IdentityName" --output text); do
+            case "$I" in group-galore.com|*@group-galore.com) z sesv2 delete-email-identity --region eu-central-2 --email-identity "$I"; echo "entfernt: $I";; esac
+          done
+          echo "Zuerich nachher:"; z sesv2 list-email-identities --region eu-central-2 --query "EmailIdentities[].[IdentityName,VerificationStatus]" --output text
       - name: Bounces und Beschwerden
         if: inputs.schritt == 'bounces'
         run: |
