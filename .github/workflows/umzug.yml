@@ -188,6 +188,17 @@ jobs:
           jq '.projekte |= map(if .status == "entwurf" then .status = "info" else . end)' /tmp/p-vorher.json > /tmp/p.json
           z s3 cp /tmp/p.json s3://$DST/data/projekte.json --content-type application/json --quiet
           jq -r '.projekte[] | [.id,.status,.titel] | @tsv' /tmp/p.json
+      - name: Schreibweise pruefen (nur Zaehler)
+        if: inputs.schritt == 'schreibweise'
+        run: |
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
+          for K in $(z s3 ls s3://$DST/data/ --recursive | awk '{print $4}' | grep -E '^data/(periods/|mieter|contacts|versammlungen)'); do
+            T=$(z s3 cp s3://$DST/$K - 2>/dev/null)
+            A=$(printf '%s' "$T" | grep -o 'Gia[n]a\b' | wc -l); B=$(printf '%s' "$T" | grep -o 'Gia[n][n]a' | wc -l)
+            M=$(z s3api head-object --bucket $DST --key $K --query LastModified --output text)
+            [ "$A$B" != "00" ] && echo "$K  einN=$A  zweiN=$B  geaendert=$M"
+          done; true
       - name: Bounces und Beschwerden
         if: inputs.schritt == 'bounces'
         run: |
