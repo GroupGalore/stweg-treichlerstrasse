@@ -314,3 +314,16 @@ def test_hinweis_nur_verwaltung(env):
     assert all("hinweis" not in o for d in own for o in d["owners"])
     adm = call(app, "GET", "/api/periods", ["verwaltung"], email="v@example.ch")[1]["periods"]
     assert any(o.get("hinweis") == "intern" for d in adm for o in d["owners"])
+
+
+def test_versammlungen_import(env):
+    app, _ = env
+    adm = lambda m, p, b=None: call(app, m, p, ["verwaltung"], email="v@example.ch", body=b)
+    s, v = adm("POST", "/api/admin/versammlungen", {"datum": "2099-12-16", "status": "geplant"})
+    assert adm("POST", "/api/admin/upload-url", {"name": "versammlungen-import.json"})[1]["key"] == "data/import/versammlungen.json"
+    app.put_json("data/import/versammlungen.json", {"versammlungen": [
+        {"id": "v00000001", "datum": "2023-03-08", "status": "durchgefuehrt", "traktanden": [{"titel": "Verwaltung"}], "dateien": []},
+        {"id": v["id"], "datum": "1999-01-01", "status": "durchgefuehrt"}]})
+    lst = call(app, "GET", "/api/versammlungen", ["eigentuemer"], owner="E1")[1]["versammlungen"]
+    assert [x["id"] for x in lst] == [v["id"], "v00000001"] and lst[0]["datum"] == "2099-12-16"
+    assert not app.exists("data/import/versammlungen.json")

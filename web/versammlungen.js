@@ -27,7 +27,7 @@ function render() {
   let h = '';
   if (next.length) h += `<div class="sect-h"><h2>${next.length > 1 ? 'Kommende Versammlungen' : 'Nächste Versammlung'}</h2></div>` + next.map(v => card(v, true)).join('');
   if (past.length) h += `<div class="sect-h" style="margin-top:clamp(28px,4vw,52px)"><h2>Frühere Versammlungen und Protokolle</h2></div>` +
-    past.map(v => `<details class="vers-past" ${V.msg[v.id] || V.draft[v.id] ? 'open' : ''}><summary><b>${esc(when(v))}</b> · ${esc(v.titel || v.artText)}${protokolle(v).length ? ' · Protokoll' : ''}</summary>${card(v, false)}</details>`).join('');
+    past.map(v => `<details class="vers-past" ${V.msg[v.id] || V.draft[v.id] ? 'open' : ''}><summary><b>${esc(when(v))}</b>&nbsp;· ${esc(v.titel || v.artText)}${protokolle(v).length ? ' · Protokoll' : ''}</summary>${card(v, false)}</details>`).join('');
   $('versList').innerHTML = h;
 }
 

@@ -358,6 +358,8 @@ def upload_key(name):
         return f"projekte/{m.group(1)}/{m.group(2)}/{m.group(3)}.{m.group(4)}", DATEI_TYPEN[m.group(4)]
     if name == "versammlungen.json":
         return "data/versammlungen.json", "application/json"
+    if name == "versammlungen-import.json":
+        return "data/import/versammlungen.json", "application/json"
     m = re.match(r"^vers-(v[0-9a-f]{8})-(d\d{1,2})\.([a-z]{3,4})$", name)
     if m and m.group(3) in DATEI_TYPEN:
         return f"versammlungen/{m.group(1)}/{m.group(2)}.{m.group(3)}", DATEI_TYPEN[m.group(3)]
@@ -668,7 +670,17 @@ MAX_NACHRICHT = 4000
 
 
 def load_meetings():
-    return get_json("data/versammlungen.json", {"versammlungen": []})["versammlungen"]
+    lst = get_json("data/versammlungen.json", {"versammlungen": []})["versammlungen"]
+    imp = get_json("data/import/versammlungen.json")
+    if imp:
+        # Import (z.B. Protokolle der Vorjahre): neue Versammlungen ergaenzen, bestehende bleiben unveraendert
+        known = {v["id"] for v in lst}
+        neu = [v for v in imp.get("versammlungen", []) if VID_RE.match(str(v.get("id", ""))) and v["id"] not in known]
+        lst += neu
+        save_meetings(lst)
+        s3().delete_object(Bucket=BUCKET, Key="data/import/versammlungen.json")
+        print("Versammlungen importiert:", len(neu))
+    return lst
 
 
 def save_meetings(lst):
