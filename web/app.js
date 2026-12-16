@@ -162,7 +162,7 @@ function drawHouse() {
     const nm = narrow ? surname(o?.kurz) : (o?.kurz || '');
     const sn = String(o?.kurz || '').split(',')[0].trim(), mi = (u.mieter || '').trim();
     const bew = !mi ? '' : (sn && mi.includes(sn) ? 'selbst bewohnt' : (narrow ? mi : `Mieter/in: ${mi}`));
-    const click = isAdmin() ? ' class="unit" tabindex="0" role="button"' : '';
+    const click = ' class="unit" tabindex="0" role="button"';
     const lines = [[`${u.kurz} · ${pct(u.wq)}`, 12, 400], [nm, narrow ? 13 : 15, 700]];
     if (bew) lines.push([bew, narrow ? 11.5 : 13, 400, true]);
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
@@ -177,7 +177,7 @@ function drawHouse() {
 }
 new ResizeObserver(drawHouse).observe($('houseBox'));
 houseSvg.addEventListener('click', e => { if (e.detail > 1) return; const g = e.target.closest('.unit'); if (g) pickOwner(g.dataset.o); });
-houseSvg.addEventListener('dblclick', e => { e.preventDefault(); pickOwner(''); });
+houseSvg.addEventListener('dblclick', e => { e.preventDefault(); pickOwner(isAdmin() ? '' : S.me.owner); });
 houseSvg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { const g = e.target.closest('.unit'); if (g) { e.preventDefault(); pickOwner(g.dataset.o); } } });
 
 function renderLetter() {
@@ -201,9 +201,10 @@ function renderLetter() {
   $('akonto').innerHTML = o.akontoNeu.length ? `<h3>Akontozahlungen ${esc(p.akNeuText)}</h3><div class="scroll"><table class="data"><thead><tr><th>Wohnung</th><th class="num">Hauswartung</th><th class="num">Heizung</th><th class="num">Total</th></tr></thead><tbody>` +
     o.akontoNeu.map(a => `<tr><td>${esc(a.kurz)}</td><td class="num">${esc(a.monate)} × ${chf(a.hw)}</td><td class="num">${a.hz ? `${esc(a.monate)} × ${chf(a.hz)}` : 'via Techem'}</td><td class="num">${chf(a.total)}</td></tr>` +
       (a.ausgl ? `<tr><td colspan="3">${esc(a.ausglTxt || 'Ausgleich')}</td><td class="num">${chf(a.ausgl)}</td></tr>` : '')).join('') + `</tbody></table></div>` : '';
-  $('stmtTitle').textContent = isAdmin() ? `Abrechnung ${o.kurz}` : 'Ihre Abrechnung';
+  const mine = !isAdmin() && o.id === S.me.owner;
+  $('stmtTitle').textContent = mine ? 'Ihre Abrechnung' : `Abrechnung ${o.kurz}`;
   const hasPdf = (p.pdfs || []).includes(o.id);
-  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : `Seite 1: ${p.status === 'vorläufig' ? 'provisorische Berechnung' : 'Rechnung'} laufende Kosten. Danach je Wohnung die Akonto-Rechnung ${p.akNeuText || ''}.`) : 'PDF folgt mit der definitiven Abrechnung.';
+  $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = !hasPdf && !isAdmin() && !mine ? 'Das PDF steht nur der jeweiligen Eigentümerin bzw. dem Eigentümer zur Verfügung.' : hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : `Seite 1: ${p.status === 'vorläufig' ? 'provisorische Berechnung' : 'Rechnung'} laufende Kosten. Danach je Wohnung die Akonto-Rechnung ${p.akNeuText || ''}.`) : 'PDF folgt mit der definitiven Abrechnung.';
 }
 $('pdfBtn').addEventListener('click', async () => {
   try { const j = await api(`/api/pdf?per=${encodeURIComponent(S.per)}&owner=${encodeURIComponent(S.owner)}`); location.href = j.url; }
@@ -211,8 +212,9 @@ $('pdfBtn').addEventListener('click', async () => {
 });
 function renderOwners() {
   const p = cur();
-  $('ownerPick').hidden = !isAdmin();
-  $('ownerSel').innerHTML = '<option value="">– bitte wählen –</option>' + p.owners.map(o => `<option value="${esc(o.id)}"${o.id === S.owner ? ' selected' : ''}>${esc(o.kurz)}</option>`).join('');
+  $('ownerPick').hidden = false;
+  $('houseHint').textContent = isAdmin() ? 'Wohnung anklicken, um deren Abrechnung zu sehen. Doppelklick hebt die Auswahl auf.' : 'Wohnung anklicken, um deren Abrechnung zu sehen. Doppelklick: zurück zur eigenen Abrechnung.';
+  $('ownerSel').innerHTML = (isAdmin() ? '<option value="">– bitte wählen –</option>' : '') + p.owners.map(o => `<option value="${esc(o.id)}"${o.id === S.owner ? ' selected' : ''}>${esc(o.kurz)}</option>`).join('');
 }
 function renderCats() {
   const p = cur(), ks = p.kategorien.filter(k => k.total || k.vgl), max = Math.max(1, ...ks.map(k => Math.max(k.total || 0, k.vgl || 0)));
@@ -220,8 +222,12 @@ function renderCats() {
   $('lgVgl').hidden = !p.vgl; $('lgVglT').textContent = p.vgl || ''; $('lgCurT').textContent = (p.per || '') + ' bezahlt';
   $('cats').innerHTML = ks.map(k => { const ist = (k.total || 0) - (k.erw || 0);
     const typ = k.typ === 'Ausgabe' ? '' : ` (${k.typ === 'Minderung' ? 'Abzug' : k.typ === 'Info' ? 'nur Info' : k.typ === 'Erneuerungsfonds' ? 'aus Erneuerungsfonds, nicht im Total' : 'direkt'})`;
-    const v = p.vgl && k.vgl != null;
-    return `<div class="cat"><span>${esc(k.name)}${esc(typ)}</span><div class="track${v ? ' two' : ''}" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${v ? `<s style="width:${100 * k.vgl / max}%"></s>` : ''}</div><span class="num">${chf(k.total)}${v ? `<small>${esc(p.vgl)}: ${chf(k.vgl)}</small>` : ''}</span></div>`; }).join('');
+    const v = p.vgl && k.vgl != null, kr = {};
+    p.buchungen.filter(b => b.kat === k.nr).forEach(b => { const n = (b.kred || '–').trim(); kr[n] = (kr[n] || 0) + (+b.betrag || 0); });
+    const ke = Object.entries(kr).sort((x, y) => y[1] - x[1]);
+    const doppelt = ke.length === 1 && k.name.toLowerCase().includes(ke[0][0].split(/[ ,(]/)[0].toLowerCase());
+    const krs = doppelt ? '' : ke.map(([n, b]) => `${esc(n)} ${chf(b)}`).join(' · ');
+    return `<div class="cat"><span>${esc(k.name)}${esc(typ)}${krs ? `<small class="kred">${krs}</small>` : ''}</span><div class="track${v ? ' two' : ''}" aria-hidden="true"><i style="width:${100 * ist / max}%"></i>${k.erw ? `<i class="erw" style="left:${100 * ist / max}%;width:${100 * k.erw / max}%"></i>` : ''}${v ? `<s style="width:${100 * k.vgl / max}%"></s>` : ''}</div><span class="num">${chf(k.total)}${v ? `<small>${esc(p.vgl)}: ${chf(k.vgl)}</small>` : ''}</span></div>`; }).join('');
 }
 function renderDist() {
   const p = cur(), f = k => p.owners.reduce((a, o) => a + (+o[k] || 0), 0);
@@ -234,7 +240,7 @@ function renderDist() {
     p.buchungen.map((b, i) => [b, i]).sort((x, y) => (y[0].datum || '').localeCompare(x[0].datum || '') || x[1] - y[1]).map(([b]) => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
   $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
 }
-function pickOwner(id) { if (!isAdmin() || (id && !ownerOf(id))) return; S.owner = id || ''; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
+function pickOwner(id) { if (!isAdmin() && !id) id = S.me.owner; if (id && !ownerOf(id)) return; S.owner = id || ''; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
 $('ownerSel').addEventListener('change', e => pickOwner(e.target.value));
 function renderAll() { if (!cur()) return; renderTabs(); renderHead(); renderOwners(); renderLetter(); renderCats(); renderDist(); requestAnimationFrame(drawHouse); }
 

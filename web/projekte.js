@@ -3,7 +3,7 @@
 const P = window.PORTAL;
 const {$, esc, chf, pct, dmy} = P;
 const Q = {data: null, open: null, edit: null, sel: {}, msg: {}};
-const STATUS = {entwurf: 'Entwurf', offen: 'Abstimmung offen', abgeschlossen: 'Abgeschlossen'};
+const STATUS = {entwurf: 'Entwurf', info: 'Zur Information', offen: 'Abstimmung offen', abgeschlossen: 'Abgeschlossen'};
 const KEY = {wertquote: 'nach Wertquote', gleich: 'zu gleichen Teilen', individuell: 'individueller Schlüssel'};
 const VOTE = {ja: 'Ja', nein: 'Nein', enthaltung: 'Enthaltung'};
 const DEF_REGEL = {notwendig: 'einfach', nuetzlich: 'doppelt', luxurioes: 'einstimmig', verwaltung: 'doppelt', andere: 'einfach'};
@@ -21,6 +21,7 @@ function statusPill(p) {
   const t = p.tally;
   if (p.status === 'abgeschlossen') return `<span class="pill${t.stand === 'angenommen' ? ' okp' : ' prov'}">Abgeschlossen · ${t.stand === 'angenommen' ? 'angenommen' : t.stand === 'stichentscheid' ? 'Stichentscheid der Verwaltung' : 'nicht angenommen'}</span>`;
   if (p.status === 'offen') return `<span class="pill prov">${p.fristVorbei ? 'Frist abgelaufen' : 'Abstimmung offen bis ' + esc(dmy(p.frist))}</span>`;
+  if (p.status === 'info') return '<span class="pill">Zur Information · Abstimmung noch nicht eröffnet</span>';
   return '<span class="pill">Entwurf · nur für die Verwaltung sichtbar</span>';
 }
 
@@ -34,7 +35,7 @@ function render() {
   }
   if (!Q.open || !list.some(p => p.id === Q.open)) Q.open = (list.find(p => p.status === 'offen') || list[0]).id;
   $('projList').innerHTML = (list.length < 2 ? '' : `<div class="tabs proj-tabs" role="group" aria-label="Projekte">${list.map(p =>
-    `<button type="button" data-open="${esc(p.id)}" aria-pressed="${p.id === Q.open}">${esc(p.titel)}${p.status === 'offen' ? ' · offen' : p.status === 'entwurf' ? ' · Entwurf' : ''}</button>`).join('')}</div>`) +
+    `<button type="button" data-open="${esc(p.id)}" aria-pressed="${p.id === Q.open}">${esc(p.titel)}${p.status === 'offen' ? ' · offen' : p.status === 'entwurf' ? ' · Entwurf' : p.status === 'info' ? ' · zur Information' : ''}</button>`).join('')}</div>`) +
     list.filter(p => p.id === Q.open).map(p => Q.edit === p.id ? editor(p) : card(p, me)).join('');
 }
 
@@ -59,7 +60,7 @@ function card(p, me) {
     <div>${sp ? sumBox(p, a, sp) : '<p class="note">Noch kein Angebot erfasst.</p>'}</div>
    </div>
    ${sp ? splitTable(p, sp, me) : ''}
-   ${p.status === 'entwurf' ? '' : voteBox(p, me)}
+   ${p.status === 'entwurf' ? '' : p.status === 'info' ? '<div class="vote"><p class="note">Dieses Projekt ist zur Information freigegeben. Über die Abstimmung informiert die Verwaltung separat.</p></div>' : voteBox(p, me)}
    ${P.isAdmin() ? adminBar(p) : ''}
   </article>`;
   return h;
@@ -138,10 +139,11 @@ function adminBar(p) {
   const b = (act, label, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-pid="${esc(p.id)}">${label}</button>`;
   let h = '<div class="admin-bar"><h3>Verwaltung</h3><div class="tools">';
   h += b('edit', 'Bearbeiten');
-  if (p.status === 'entwurf') h += b('open', 'Abstimmung eröffnen', 'primary') + b('delete', 'Löschen');
+  if (p.status === 'entwurf') h += b('info', 'Für Eigentümer sichtbar machen', 'primary') + b('open', 'Abstimmung eröffnen') + b('delete', 'Löschen');
+  if (p.status === 'info') h += b('open', 'Abstimmung eröffnen', 'primary') + b('draft', 'Wieder auf Entwurf');
   if (p.status === 'offen') h += b('mail-eroeffnet', 'Einladung an alle senden', 'primary') + b('mail-erinnerung', 'Erinnerung an Ausstehende') + b('close', 'Abstimmung abschliessen', 'warn');
   if (p.status === 'abgeschlossen') h += b('mail-ergebnis', 'Ergebnis an alle senden', 'primary');
-  if (p.status !== 'entwurf') h += b('mail-test', 'Testmail an mich') + b('reset', 'Stimmen zurücksetzen');
+  if (p.status === 'offen' || p.status === 'abgeschlossen') h += b('mail-test', 'Testmail an mich') + b('reset', 'Stimmen zurücksetzen');
   h += `</div><div id="conf-${esc(p.id)}"></div><p class="msg" role="status" id="amsg-${esc(p.id)}">${esc(Q.msg['a' + p.id] || '')}</p></div>`;
   return h;
 }
@@ -270,6 +272,12 @@ async function adminAction(act, pid, ok) {
     if (act === 'open') {
       if (!ok) return confirmBox(pid, `Abstimmung über «${esc(p.titel)}» eröffnen? Danach sehen alle Eigentümer das Projekt. Die Einladung per E-Mail verschicken Sie anschliessend separat.`, 'open', 'Eröffnen');
       await P.api('/api/admin/projekte/status', {method: 'POST', body: {id: pid, status: 'offen'}}); Q.msg['a' + pid] = 'Die Abstimmung ist eröffnet.';
+    }
+    if (act === 'info') {
+      await P.api('/api/admin/projekte/status', {method: 'POST', body: {id: pid, status: 'info'}}); Q.msg['a' + pid] = 'Alle Eigentümer sehen das Projekt jetzt (ohne Abstimmung).';
+    }
+    if (act === 'draft') {
+      await P.api('/api/admin/projekte/status', {method: 'POST', body: {id: pid, status: 'entwurf'}}); Q.msg['a' + pid] = 'Das Projekt ist wieder ein Entwurf und nur für die Verwaltung sichtbar.';
     }
     if (act === 'close') {
       if (!ok) return confirmBox(pid, `Abstimmung jetzt abschliessen? Ausstehende Eigentümer können danach nicht mehr abstimmen, und alle sehen die einzelnen Stimmen.`, 'close', 'Abschliessen');

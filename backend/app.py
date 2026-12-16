@@ -766,6 +766,9 @@ def route(method, path, event):
         need(user, "verwaltung", "eigentuemer")
         docs = list_periods()
         for d in docs:
+            if not admin:
+                for o in d.get("owners", []):
+                    o.pop("hinweis", None)
             d["pdfs"] = [o["id"] for o in d.get("owners", []) if (admin or o["id"] == user["owner"]) and exists(f"pdf/{d['per']}/{o['id']}.pdf")]
         return {"periods": docs, "owner": user["owner"]}
 
@@ -792,8 +795,8 @@ def route(method, path, event):
     if method == "GET" and path == "/api/projekte":
         need(user, "verwaltung", "eigentuemer")
         owners, d = current_owners()
-        lst = [p for p in load_projects() if admin or p.get("status") in ("offen", "abgeschlossen")]
-        lst.sort(key=lambda p: ({"offen": 0, "entwurf": 1, "abgeschlossen": 2}.get(p.get("status"), 3), p.get("frist") or "9999", p.get("erstellt", "")))
+        lst = [p for p in load_projects() if admin or p.get("status") in ("info", "offen", "abgeschlossen")]
+        lst.sort(key=lambda p: ({"offen": 0, "info": 1, "entwurf": 2, "abgeschlossen": 3}.get(p.get("status"), 3), p.get("frist") or "9999", p.get("erstellt", "")))
         return {"projekte": [project_view(p, owners, user, admin) for p in lst], "owners": owners,
                 "ef": (d.get("bank") or {}).get("ef"), "efDatum": (d.get("bank") or {}).get("efDatum"),
                 "kategorien": KATEGORIEN, "regeln": REGELN, "owner": user["owner"]}
@@ -1057,6 +1060,9 @@ def route(method, path, event):
             res["am"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
             res["owners"] = owners
             proj["ergebnis"] = res
+        elif st == "info":
+            if proj.get("status") not in ("entwurf", "info"):
+                raise HttpError(409, "Nur Entwürfe können zur Information freigegeben werden")
         elif st == "entwurf":
             if load_votes(proj["id"]):
                 raise HttpError(409, "Es gibt bereits Stimmen. Bitte zuerst die Stimmen zurücksetzen.")

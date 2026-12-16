@@ -38,7 +38,7 @@ function card(v, upcoming) {
   const proj = V.data.projekte || {};
   return `<article class="proj vers">
    <div class="proj-head">${v.status === 'entwurf' ? `<span class="pill">${STATUS.entwurf}</span>` : ''}
-    ${upcoming ? `<h2>${esc(when(v))}</h2><p class="note">${esc(v.titel || v.artText)}${v.ort ? ' · ' + esc(v.ort) : ''}</p>` : (v.ort ? `<p class="note">${esc(v.artText)} · ${esc(v.ort)}</p>` : '')}</div>
+    ${upcoming ? `<h2>${esc(when(v))}</h2>${v.ort ? `<p class="vers-ort">Ort: ${esc(v.ort)}</p>` : ''}<p class="note">${esc(v.titel || v.artText)}</p>` : (v.ort ? `<p class="vers-ort">Ort: ${esc(v.ort)}</p><p class="note">${esc(v.artText)}</p>` : '')}</div>
    <div class="grid2">
     <div>
      ${v.hinweis ? `<div class="proj-desc">${para(v.hinweis)}</div>` : ''}

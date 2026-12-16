@@ -176,6 +176,18 @@ jobs:
             case "$I" in group-galore.com|*@group-galore.com) z sesv2 delete-email-identity --region eu-central-2 --email-identity "$I"; echo "entfernt: $I";; esac
           done
           echo "Zuerich nachher:"; z sesv2 list-email-identities --region eu-central-2 --query "EmailIdentities[].[IdentityName,VerificationStatus]" --output text
+      - name: Projekt-Entwuerfe zur Information freigeben
+        if: inputs.schritt == 'projekte-info'
+        run: |
+          set -e
+          z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
+          DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
+          z s3 cp s3://$DST/data/projekte.json /tmp/p.json --quiet
+          cp /tmp/p.json /tmp/p-vorher.json
+          z s3 cp /tmp/p-vorher.json s3://$DST/data/backup/projekte-$(date -u +%Y%m%dT%H%M%SZ).json --quiet
+          jq '.projekte |= map(if .status == "entwurf" then .status = "info" else . end)' /tmp/p-vorher.json > /tmp/p.json
+          z s3 cp /tmp/p.json s3://$DST/data/projekte.json --content-type application/json --quiet
+          jq -r '.projekte[] | [.id,.status,.titel] | @tsv' /tmp/p.json
       - name: Bounces und Beschwerden
         if: inputs.schritt == 'bounces'
         run: |

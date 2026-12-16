@@ -180,6 +180,11 @@ def test_projekt_flow(env):
     pid = p["id"]
     assert call(app, "GET", "/api/projekte", ["eigentuemer"], owner="E1")[1]["projekte"] == []   # Entwurf unsichtbar
     assert call(app, "GET", "/api/projekte", ["mieter"])[0] == 403
+    # zur Information: sichtbar, aber keine Stimmabgabe
+    assert adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "info"})[1]["status"] == "info"
+    assert [x["id"] for x in call(app, "GET", "/api/projekte", ["eigentuemer"], owner="E1")[1]["projekte"]] == [pid]
+    assert call(app, "POST", f"/api/projekte/{pid}/stimme", ["eigentuemer"], owner="E1", body={"stimme": "ja"})[0] == 409
+    assert adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "entwurf"})[1]["status"] == "entwurf"
     assert adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "offen"})[0] == 400  # keine Frist
     p["frist"] = "2999-01-31"
     assert adm("POST", "/api/admin/projekte", p)[0] == 200
@@ -298,3 +303,14 @@ def test_zugriffe(env):
     call(app, "GET", "/api/me", ["eigentuemer"], owner="E1", email="anna@example.ch")
     z = app.get_json("data/zugriffe/anna@example.ch.json")
     assert z["besuche"] == 1 and z["erste"] and z["letzte"]
+
+
+def test_hinweis_nur_verwaltung(env):
+    app, _ = env
+    d = app.get_json("data/periods/II-2026.json") or {}
+    for per in [k["Key"] for k in app.s3().list_objects_v2(Bucket="daten", Prefix="data/periods/").get("Contents", [])]:
+        doc = app.get_json(per); doc["owners"][0]["hinweis"] = "intern"; app.put_json(per, doc)
+    own = call(app, "GET", "/api/periods", ["eigentuemer"], owner="E1")[1]["periods"]
+    assert all("hinweis" not in o for d in own for o in d["owners"])
+    adm = call(app, "GET", "/api/periods", ["verwaltung"], email="v@example.ch")[1]["periods"]
+    assert any(o.get("hinweis") == "intern" for d in adm for o in d["owners"])
