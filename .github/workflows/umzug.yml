@@ -135,7 +135,10 @@ jobs:
         run: |
           z() { AWS_ACCESS_KEY_ID=$Z_KEY AWS_SECRET_ACCESS_KEY=$Z_SECRET AWS_SESSION_TOKEN=$Z_TOKEN aws "$@"; }
           DST=$(z cloudformation describe-stack-resource --stack-name $STACK --logical-resource-id DataBucket --query StackResourceDetail.PhysicalResourceId --output text)
-          z s3 ls s3://$DST --recursive | awk '{print $4}'
+          z s3 ls s3://$DST --recursive | awk '{print $4}' | sed -E 's#^data/zugriffe/.*#data/zugriffe/(Adresse ausgeblendet)#' | uniq -c
+          echo "--- Projekte und Versammlungen (nur Status und Titel)"
+          z s3 cp s3://$DST/data/projekte.json - 2>/dev/null | jq -r '.projekte[]? | [.id,.status,.titel] | @tsv' || true
+          z s3 cp s3://$DST/data/versammlungen.json - 2>/dev/null | jq -r '.versammlungen[]? | [.id,.status,.datum,(.traktanden|length)] | @tsv' || true
       - name: Anmeldungen (CloudTrail, nur Eigentuemer-IDs)
         if: inputs.schritt == 'anmeldungen'
         run: |
