@@ -138,6 +138,9 @@ jobs:
         run: |
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
           printf "window.APP_CONFIG={region:'%s',clientId:'%s',apiUrl:'%s'};\n" "$REGION" "$(out UserPoolClientId)" "$(out ApiUrl)" > web/config.js
+          V=$(echo "$GITHUB_SHA" | cut -c1-8)
+          sed -i -E "s#(src|href)=\"(config|app|projekte|versammlungen)\.js\"#\1=\"\2.js?v=$V\"#g; s#href=\"style\.css\"#href=\"style.css?v=$V\"#" web/index.html
+          grep -c "?v=$V" web/index.html
           aws s3 sync web/ "s3://$(out SiteBucket)/" --delete --cache-control "no-cache"
           aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/*" > /dev/null
           echo "### Portal: $(out SiteUrl)" >> "$GITHUB_STEP_SUMMARY"
