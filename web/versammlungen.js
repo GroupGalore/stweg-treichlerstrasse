@@ -15,6 +15,21 @@ async function load() {
 window.renderVersammlungen = load;
 
 const para = t => esc(t || '').split(/\n{2,}/).map(x => `<p>${x.replace(/\n/g, '<br>')}</p>`).join('');
+/* Protokolltext: Leerzeile trennt Abschnitte; Zeilen mit «-», «•» oder «1.» werden Listen; kurze Zeile in GROSSBUCHSTABEN wird Zwischentitel */
+function protoHtml(t) {
+  return (t || '').replace(/\r/g, '').split(/\n{2,}/).map(block => {
+    const lines = block.split('\n').filter(l => l.trim());
+    if (!lines.length) return '';
+    let h = '';
+    if (lines[0].trim().length <= 60 && lines[0] === lines[0].toUpperCase() && /[A-ZÄÖÜ]/.test(lines[0])) h = `<h4>${esc(lines.shift().trim())}</h4>`;
+    if (!lines.length) return h;
+    if (lines.every(l => /^\s*([-•*]|\d+[.)])\s+/.test(l))) {
+      const ol = /^\s*\d/.test(lines[0]);
+      return h + `<${ol ? 'ol' : 'ul'}>${lines.map(l => `<li>${esc(l.replace(/^\s*([-•*]|\d+[.)])\s+/, ''))}</li>`).join('')}</${ol ? 'ol' : 'ul'}>`;
+    }
+    return h + `<p>${lines.map(esc).join('<br>')}</p>`;
+  }).join('');
+}
 const when = v => { const d = new Date(v.datum + 'T12:00'); return `${WT[d.getDay()]}, ${dmy(v.datum)}${v.zeit ? ', ' + v.zeit + ' Uhr' : ''}`; };
 const zeit = iso => { const d = new Date(iso); return `${dmy(iso.slice(0, 10))}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
@@ -45,15 +60,16 @@ function card(v, upcoming) {
      <h3>Traktanden</h3>
      ${v.traktanden?.length ? `<ol class="trakt">${v.traktanden.map(t => `<li><b>${esc(t.titel)}</b>${t.projekt && proj[t.projekt] ? ` · <a href="#projekte">Projekt «${esc(proj[t.projekt])}» ansehen</a>` : ''}${t.text ? `<div class="note">${para(t.text)}</div>` : ''}</li>`).join('')}</ol>`
        : `<p class="note">${upcoming ? 'Die Traktandenliste folgt mit der Einladung.' : 'Keine Traktanden erfasst.'}</p>`}
+     ${v.protokoll ? `<h3>Protokoll</h3><div class="proto-text">${protoHtml(v.protokoll)}</div>` : ''}
     </div>
     <div>
-     ${protokolle(v).length ? `<h3>Protokoll</h3>${fileList(v, protokolle(v))}` : (!upcoming ? '<p class="note">Zu dieser Versammlung ist noch kein Protokoll hochgeladen.</p>' : '')}
+     ${protokolle(v).length ? `<h3>${v.protokoll ? 'Protokoll als PDF' : 'Protokoll'}</h3>${fileList(v, protokolle(v))}` : (!upcoming && !v.protokoll ? '<p class="note">Zu dieser Versammlung ist noch kein Protokoll hochgeladen.</p>' : '')}
      ${files('einladung').length ? `<h3>Einladung</h3>${fileList(v, files('einladung'))}` : ''}
      ${files('beilage').length ? `<h3>Unterlagen</h3>${fileList(v, files('beilage'))}` : ''}
     </div>
    </div>
    ${messages(v, upcoming)}
-   ${P.isAdmin() ? `<div class="admin-bar"><h3>Verwaltung</h3><div class="tools"><button class="btn" data-act="edit" data-vid="${esc(v.id)}">Bearbeiten</button>${v.status === 'entwurf' ? `<button class="btn primary" data-act="publish" data-vid="${esc(v.id)}">Für Eigentümer sichtbar machen</button>` : ''}<button class="btn" data-act="delete" data-vid="${esc(v.id)}">Löschen</button></div><div id="vconf-${esc(v.id)}"></div></div>` : ''}
+   ${P.isAdmin() ? `<div class="admin-bar"><h3>Verwaltung</h3><div class="tools"><button class="btn" data-act="edit" data-vid="${esc(v.id)}">Bearbeiten</button>${v.protokoll ? `<button class="btn" data-act="copy" data-vid="${esc(v.id)}">Protokolltext für E-Mail kopieren</button>` : ''}${v.status === 'entwurf' ? `<button class="btn primary" data-act="publish" data-vid="${esc(v.id)}">Für Eigentümer sichtbar machen</button>` : ''}<button class="btn" data-act="delete" data-vid="${esc(v.id)}">Löschen</button></div><div id="vconf-${esc(v.id)}"></div></div>` : ''}
   </article>`;
 }
 
@@ -100,6 +116,8 @@ function editor(v) {
     <div><label for="vTitel">Titel (optional)</label><input type="text" id="vTitel" maxlength="160" value="${esc(v.titel || '')}" placeholder="z.B. Ordentliche Versammlung 2026"></div>
    </div>
    <label for="vHinweis">Hinweis an die Eigentümer (optional)</label><textarea id="vHinweis" rows="3" maxlength="4000">${esc(v.hinweis || '')}</textarea>
+   <label for="vProto">Protokoll als Text (optional)</label><textarea id="vProto" rows="14" maxlength="30000" placeholder="Wird unter den Traktanden angezeigt und kann für die E-Mail kopiert werden.">${esc(v.protokoll || '')}</textarea>
+   <p class="note">Eine Leerzeile beginnt einen neuen Abschnitt. Zeilen mit «-» oder «•» werden Aufzählungen, mit «1.» nummerierte Listen. Eine kurze Zeile in GROSSBUCHSTABEN wird zum Zwischentitel.</p>
    <h3 style="margin-top:22px">Traktanden</h3>
    <div id="vTrakt">${(v.traktanden?.length ? v.traktanden : [{}]).map(traktRow).join('')}</div>
    <button class="btn" type="button" data-act="addtr">Traktandum hinzufügen</button>
@@ -137,7 +155,7 @@ async function saveForm(form) {
   if (bad) { msg.className = 'msg err'; msg.textContent = `Dateityp nicht erlaubt: ${bad.name}`; return; }
   if (dateien.length + neu.length > MAXF) { msg.className = 'msg err'; msg.textContent = `Höchstens ${MAXF} Dateien pro Versammlung.`; return; }
   const body = {id: vid === 'neu' ? undefined : vid, datum: $('vDatum').value, zeit: $('vZeit').value.trim(), status: $('vStatus').value,
-    art: $('vArt').value, ort: $('vOrt').value.trim(), titel: $('vTitel').value.trim(), hinweis: $('vHinweis').value, traktanden: tr, dateien};
+    art: $('vArt').value, ort: $('vOrt').value.trim(), titel: $('vTitel').value.trim(), hinweis: $('vHinweis').value, protokoll: $('vProto').value, traktanden: tr, dateien};
   msg.className = 'msg'; msg.textContent = 'Wird gespeichert …';
   try {
     let v = await P.api('/api/admin/versammlungen', {method: 'POST', body});
@@ -185,6 +203,12 @@ $('vVers').addEventListener('click', async e => {
   }
   if (act === 'delete') {
     $('vconf-' + vid).innerHTML = `<div class="confirm"><p>Versammlung vom ${esc(dmy(v.datum))} mit allen Dateien und ${v.nachrichten.length} Nachricht(en) löschen? Das lässt sich nicht rückgängig machen.</p><div class="tools"><button class="btn warn" data-act="delok" data-vid="${esc(vid)}">Löschen</button><button class="btn" data-act="noconf" data-vid="${esc(vid)}">Abbrechen</button></div></div>`; return;
+  }
+  if (act === 'copy') {
+    const head = `Protokoll der Versammlung vom ${when(v)}${v.ort ? ', ' + v.ort : ''}\n\n`;
+    try { await navigator.clipboard.writeText(head + v.protokoll); b.textContent = 'Kopiert ✓'; }
+    catch { b.textContent = 'Kopieren nicht möglich'; }
+    setTimeout(() => { b.textContent = 'Protokolltext für E-Mail kopieren'; }, 2500); return;
   }
   if (act === 'noconf') { $('vconf-' + vid).innerHTML = ''; return; }
   if (act === 'delok') {

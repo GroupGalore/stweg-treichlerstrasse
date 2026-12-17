@@ -327,3 +327,12 @@ def test_versammlungen_import(env):
     lst = call(app, "GET", "/api/versammlungen", ["eigentuemer"], owner="E1")[1]["versammlungen"]
     assert [x["id"] for x in lst] == [v["id"], "v00000001"] and lst[0]["datum"] == "2099-12-16"
     assert not app.exists("data/import/versammlungen.json")
+
+
+def test_versammlung_protokolltext(env):
+    app, _ = env
+    s, v = call(app, "POST", "/api/admin/versammlungen", ["verwaltung"], email="v@example.ch",
+                body={"datum": "2026-12-16", "status": "durchgefuehrt", "protokoll": "ENTSCHEIDE\n- Fenster abdichten"})
+    assert s == 200 and v["protokoll"].startswith("ENTSCHEIDE")
+    lst = call(app, "GET", "/api/versammlungen", ["eigentuemer"], owner="E1")[1]["versammlungen"]
+    assert lst[0]["protokoll"] == "ENTSCHEIDE\n- Fenster abdichten"

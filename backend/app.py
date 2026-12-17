@@ -708,7 +708,8 @@ def clean_meeting(b, old=None):
              art=b.get("art") if b.get("art") in VERS_ART else "ordentlich",
              titel=str(b.get("titel") or "")[:160].strip(),
              status=b.get("status") if b.get("status") in VERS_STATUS else (v.get("status") or "entwurf"),
-             hinweis=str(b.get("hinweis") or "")[:4000].strip())
+             hinweis=str(b.get("hinweis") or "")[:4000].strip(),
+             protokoll=str(b.get("protokoll") or "")[:30000].strip())
     tr = []
     for t in (b.get("traktanden") or [])[:40]:
         titel = str(t.get("titel") or "").strip()[:200]
