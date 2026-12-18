@@ -63,7 +63,7 @@ function card(v, upcoming) {
      ${v.protokoll ? `<h3>Protokoll</h3><div class="proto-text">${protoHtml(v.protokoll)}</div>` : ''}
     </div>
     <div>
-     ${protokolle(v).length ? `<h3>${v.protokoll ? 'Protokoll als PDF' : 'Protokoll'}</h3>${fileList(v, protokolle(v))}` : (!upcoming && !v.protokoll ? '<p class="note">Zu dieser Versammlung ist noch kein Protokoll hochgeladen.</p>' : '')}
+     ${protokolle(v).length ? `<h3>${v.protokoll ? 'Dokumente zur Versammlung' : 'Protokoll'}</h3>${fileList(v, protokolle(v))}` : (!upcoming && !v.protokoll ? '<p class="note">Zu dieser Versammlung ist noch kein Protokoll hochgeladen.</p>' : '')}
      ${files('einladung').length ? `<h3>Einladung</h3>${fileList(v, files('einladung'))}` : ''}
      ${files('beilage').length ? `<h3>Unterlagen</h3>${fileList(v, files('beilage'))}` : ''}
     </div>
