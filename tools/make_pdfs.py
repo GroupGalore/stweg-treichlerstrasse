@@ -3,9 +3,9 @@
 Aufruf:  python tools/make_pdfs.py AUSGABE_ORDNER Abrechnung.xlsx period-<Periode>.json [ANHANG.pdf ...]
 Optionale Anhaenge (z.B. Bankverbindung, QR-Zahlteil) werden jedem PDF hinten angefuegt.
 Die Anhaenge gehoeren nicht ins Repo, sie liegen beim Verwalter.
-Braucht LibreOffice (soffice) und pypdf. Ergebnis: rg-<Periode>-<ID>.pdf
+Braucht LibreOffice (soffice) und pypdf. Ergebnis: rg-<Periode>-<ID>_<Name>.pdf (der Name ist nur zum Finden; das Portal liest Periode und ID)
 """
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile, unicodedata
 from pypdf import PdfReader, PdfWriter
 
 
@@ -32,7 +32,8 @@ def main(dest, xlsx, period_json, *anhang):
         for a in anhang:
             for pg in PdfReader(a).pages:
                 w.add_page(pg)
-        out = os.path.join(dest, f"rg-{per}-{o['id']}.pdf")
+        name = re.sub(r"[^A-Za-z0-9_-]+", "", unicodedata.normalize("NFKD", o.get("kurz", "").replace(" u. ", "_und_").replace(", ", "_").replace(" ", "_")).encode("ascii", "ignore").decode())
+        out = os.path.join(dest, f"rg-{per}-{o['id']}" + (f"_{name}" if name else "") + ".pdf")
         with open(out, "wb") as f:
             w.write(f)
         print(out, "Seiten:", len(w.pages))

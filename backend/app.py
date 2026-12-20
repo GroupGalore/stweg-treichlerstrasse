@@ -357,7 +357,7 @@ def upload_key(name):
         return "data/mieter.json", "application/json"
     if name == "contacts.json":
         return "data/contacts.json", "application/json"
-    m = re.match(rf"^rg-({PER})-(E\d{{1,3}})\.pdf$", name)
+    m = re.match(rf"^rg-({PER})-(E\d{{1,3}})(?:_[A-Za-z0-9_-]{{1,80}})?\.pdf$", name)
     if m:
         return f"pdf/{m.group(1)}/{m.group(2)}.pdf", "application/pdf"
     m = re.match(r"^proj-(p[0-9a-f]{8})-(a\d{1,2}|x)-(d\d{1,2})\.([a-z]{3,4})$", name)

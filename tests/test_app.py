@@ -336,3 +336,9 @@ def test_versammlung_protokolltext(env):
     assert s == 200 and v["protokoll"].startswith("ENTSCHEIDE")
     lst = call(app, "GET", "/api/versammlungen", ["eigentuemer"], owner="E1")[1]["versammlungen"]
     assert lst[0]["protokoll"] == "ENTSCHEIDE\n- Fenster abdichten"
+
+
+def test_upload_rg_mit_name(env):
+    app, _ = env
+    r = call(app, "POST", "/api/admin/upload-url", ["verwaltung"], email="v@example.ch", body={"name": "rg-II-2026-E3_Jacksch_Stefanie.pdf"})[1]
+    assert r["key"] == "pdf/II-2026/E3.pdf"
