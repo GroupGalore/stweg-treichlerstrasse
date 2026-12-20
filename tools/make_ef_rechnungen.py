@@ -49,10 +49,10 @@ def main(period_json, out, iban, datum, frist, jahr):
             f"Einheit {lage}, Wertquote {wq}/1000",
             f"An der Versammlung vom 16.12.2026 wurde die bisherige Einlage in den Erneuerungsfonds von CHF 10'000 pro Jahr "
             f"als zu niedrig beurteilt; die Verwaltung empfiehlt rund CHF 20'000 pro Jahr. Auf Wunsch aus der Gemeinschaft "
-            f"erhalten Sie die Möglichkeit, noch im Jahr {jahr} eine <b>freiwillige zusätzliche Einlage</b> in den Erneuerungsfonds zu leisten. "
-            f"Diese Rechnung ist separat von den Akonto-Rechnungen und der Abrechnung. Den Betrag bestimmen Sie selbst.",
+            f"hast du die Möglichkeit, noch im Jahr {jahr} eine <b>freiwillige zusätzliche Einlage</b> in den Erneuerungsfonds zu leisten. "
+            f"Diese Rechnung ist separat von den Akonto-Rechnungen und der Abrechnung. Den Betrag bestimmst du selbst.",
         ]
-        tab = Table([["Richtwerte für Ihre Einheit", "Betrag"],
+        tab = Table([["Richtwerte für deine Einheit", "Betrag"],
                      ["Anteil an CHF 10'000 (Differenz zur empfohlenen Jahreseinlage)", f"CHF {chf(r10)}"],
                      ["Anteil an CHF 20'000 (empfohlene Jahreseinlage)", f"CHF {chf(r20)}"]],
                     colWidths=[130*mm, 40*mm], spaceBefore=8, spaceAfter=10)
@@ -61,10 +61,10 @@ def main(period_json, out, iban, datum, frist, jahr):
                                  ("LINEBELOW", (0, -1), (-1, -1), 0.3, colors.grey), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("TOPPADDING", (0, 0), (-1, -1), 2)]))
         notes = [
             f"<b>Zahlbar bis {frist}</b> auf das Konto des Erneuerungsfonds (nicht das Betriebskonto), damit die Gutschrift noch im Jahr {jahr} erfolgt. "
-            "Bitte den QR-Zahlteil unten verwenden; der Betrag ist offen und wird von Ihnen eingetragen.",
-            f"Ihre Zahlung wird als Einlage in den Erneuerungsfonds {jahr} verbucht und in der Abrechnung bestätigt. "
+            "Bitte den QR-Zahlteil unten verwenden, den Betrag trägst du selbst ein.",
+            f"Deine Zahlung wird als Einlage in den Erneuerungsfonds {jahr} verbucht und in der Abrechnung bestätigt. "
             "Wie zusätzliche Einlagen einzelner Eigentümer bei künftigen Einlagen berücksichtigt werden, entscheidet die Versammlung vom 24.02.2027.",
-            "Ob und in welchem Umfang die Einlage steuerlich abzugsfähig ist, klären Sie bitte mit Ihrer Steuerberatung. Diese Rechnung ist keine Steuerberatung.",
+            "Ob und in welchem Umfang die Einlage steuerlich abzugsfähig ist, klärst du bitte mit deiner Steuerberatung. Diese Rechnung ist keine Steuerberatung.",
         ]
         sp = ParagraphStyle("s", parent=st, spaceAfter=5)
         flow = [Paragraph(t, ParagraphStyle("e", parent=st, spaceAfter=6)) for t in txt] + [tab] + [Paragraph(t, sp) for t in notes]
