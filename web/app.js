@@ -148,14 +148,15 @@ function drawHouse() {
   const fh = (ground - bodyTop) / tot, x0 = m + 8, x1 = W - m - 8, half = (x1 - x0) / 2;
   let y = bodyTop, out = '';
   out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs>`;
-  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} Z" fill="var(--c1)" filter="url(#h-rough)"/>`;
-  out += `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" filter="url(#h-rough)"/>`;
-  out += `<path d="M${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} L${W / 2} ${bodyTop + 2} Z" fill="#000" opacity=".18"/>`;
+  /* Dach: die beiden Hälften gehören zu den Atelier-Maisonetten im 4. OG darunter */
+  const roofPath = i => i === 0 ? `M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${W / 2} ${bodyTop + 2} Z` : `M${W / 2} ${m} L${x1 + 10} ${bodyTop + 2} L${W / 2} ${bodyTop + 2} Z`;
+  const roofLine = `<path d="M${x0 - 10} ${bodyTop + 2} L${W / 2} ${m} L${x1 + 10} ${bodyTop + 2}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" filter="url(#h-rough)" pointer-events="none"/>` +
+    `<line x1="${W / 2}" y1="${m}" x2="${W / 2}" y2="${bodyTop + 2}" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-rough)" pointer-events="none"/>`;
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
     const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
     const ux = x0 + i * half + 5, uy = y + 5, uw = half - 10, uh = h - 10;
-    if (!u) { out += `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
+    if (!u) { out += (f.k === '4' ? `<path d="${roofPath(i)}" fill="var(--blue3)"/>` : '') + `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
     const o = ownerOf(u.owner), on = u.owner === S.owner, share = p.totals.total * u.wq;
     const col = `var(--c${((u.nr - 1) % 8) + 1})`;
     const fill = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`, ink = on ? '#fff' : 'var(--ink)', stroke = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`;
@@ -167,10 +168,11 @@ function drawHouse() {
     if (bew) lines.push([bew, narrow ? 11.5 : 13, 400, true]);
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
     const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = uy + uh / 2 - (lines.length - 1) * lh / 2 + 4;
-    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}"><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/>` +
+    out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}">${f.k === '4' ? `<path d="${roofPath(i)}" fill="${fill}" filter="url(#h-rough)"/>` : ''}<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/>` +
       `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>` +
       lines.map(([t, fs, fw, it], i) => `<text x="${cx}" y="${top + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="${fw}"${it ? ' font-style="italic"' : ''} fill="${ink}" style="stroke:${stroke}">${esc(t)}</text>`).join('') + `</g>`;
   }); y += h; });
+  out += roofLine;
   out += `<rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="var(--blue3)"/><line x1="0" x2="${W}" y1="${ground}" y2="${ground}" stroke="var(--ink)" stroke-width="2"/>`;
   out += `<text x="${x0}" y="${H - 12}" font-size="13" fill="var(--mute)">${narrow ? 'Anteil je Wohnung' : `Anteil je Wohnung an ${esc(chf(p.totals.total))}`}</text>`;
   houseSvg.innerHTML = out;
