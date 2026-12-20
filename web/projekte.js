@@ -30,7 +30,7 @@ function render() {
   $('projAdmin').hidden = !P.isAdmin();
   const list = d.projekte;
   if (!list.length) {
-    $('projList').innerHTML = `<p class="empty">${P.isAdmin() ? 'Noch keine Projekte. Mit «Neues Projekt» legen Sie den ersten Antrag an.' : 'Zurzeit liegen keine Investitionsanträge vor.'}</p>`;
+    $('projList').innerHTML = `<p class="empty">${P.isAdmin() ? 'Noch keine Projekte. Mit «Neues Projekt» legst du den ersten Antrag an.' : 'Zurzeit liegen keine Investitionsanträge vor.'}</p>`;
     return;
   }
   if (!Q.open || !list.some(p => p.id === Q.open)) Q.open = (list.find(p => p.status === 'offen') || list[0]).id;
@@ -55,7 +55,7 @@ function card(p, me) {
        <td>${esc(dmy(x.datum))}</td><td class="num">${chf(x.betrag)}</td>
        <td>${x.pdf ? `<button class="btn" data-pdf="${esc(x.id)}" data-pid="${esc(p.id)}">PDF</button>` : ''}</td></tr>`).join('')}
      </tbody></table></div>
-     <p class="note">Abgestimmt wird über den Antrag (markiertes Angebot). Mit der Auswahl sehen Sie die Kostenaufteilung der anderen Angebote.</p>
+     <p class="note">Abgestimmt wird über den Antrag (markiertes Angebot). Mit der Auswahl siehst du die Kostenaufteilung der anderen Angebote.</p>
     </div>
     <div>${sp ? sumBox(p, a, sp) : '<p class="note">Noch kein Angebot erfasst.</p>'}</div>
    </div>
@@ -84,14 +84,14 @@ function sumBox(p, a, sp) {
     <div class="fig-row sub"><span>Verteilung ${esc(KEY[p.schluessel])}${sp.ef ? ', Entnahme aus dem Fonds nach Wertquote' : ''}</span><span></span></div>
     ${sp.ef && ef != null ? `<div class="fig-row sub"><span>Stand Erneuerungsfonds per ${esc(dmy(Q.data.efDatum))}</span><span>${chf(ef)}</span></div>` : ''}
    </div>
-   ${mine ? `<p class="note" style="margin-top:16px">Ihr Anteil</p><div class="big">${chf(mine.rest)}</div>${sp.ef ? `<p class="note">zusätzlich zu bezahlen; dazu ${chf(mine.ef)} aus Ihrem Anteil am Erneuerungsfonds</p>` : ''}` : ''}
+   ${mine ? `<p class="note" style="margin-top:16px">Dein Anteil</p><div class="big">${chf(mine.rest)}</div>${sp.ef ? `<p class="note">zusätzlich zu bezahlen; dazu ${chf(mine.ef)} aus deinem Anteil am Erneuerungsfonds</p>` : ''}` : ''}
   </div>`;
 }
 
 function splitTable(p, sp, me) {
   return `<div><h3>Kostenaufteilung auf die Eigentümer</h3>
    <div class="scroll" style="margin-top:10px"><table class="data stack"><thead><tr><th>Eigentümer</th><th class="num">${p.schluessel === 'wertquote' ? 'Wertquote' : 'Schlüssel'}</th>${sp.ef ? '<th class="num">aus Erneuerungsfonds</th>' : ''}<th class="num">zu bezahlen</th>${sp.ef ? '<th class="num">Anteil total</th>' : ''}</tr></thead><tbody>
-   ${sp.rows.map(r => `<tr class="${r.id === me ? 'sel' : ''}"><td>${esc(r.kurz)}${r.id === me ? ' <span class="note">(Sie)</span>' : ''}</td><td class="num">${pct(r.faktor)}</td>${sp.ef ? `<td class="num">${chf(r.ef)}</td>` : ''}<td class="num"><b>${chf(r.rest)}</b></td>${sp.ef ? `<td class="num">${chf(r.total)}</td>` : ''}</tr>`).join('')}
+   ${sp.rows.map(r => `<tr class="${r.id === me ? 'sel' : ''}"><td>${esc(r.kurz)}${r.id === me ? ' <span class="note">(du)</span>' : ''}</td><td class="num">${pct(r.faktor)}</td>${sp.ef ? `<td class="num">${chf(r.ef)}</td>` : ''}<td class="num"><b>${chf(r.rest)}</b></td>${sp.ef ? `<td class="num">${chf(r.total)}</td>` : ''}</tr>`).join('')}
    </tbody><tfoot><tr><td>Total</td><td class="num">${pct(sp.rows.reduce((s, r) => s + r.faktor, 0))}</td>${sp.ef ? `<td class="num">${chf(sp.ef)}</td>` : ''}<td class="num">${chf(sp.rest)}</td>${sp.ef ? `<td class="num">${chf(sp.betrag)}</td>` : ''}</tr></tfoot></table></div></div>`;
 }
 
@@ -118,12 +118,12 @@ function voteBox(p, me) {
     ${p.inKompetenz ? '<p class="note">Der Antrag liegt mit höchstens CHF 5\'000 in der Kompetenz der Verwaltung (Reglement § 16 Abs. 2). Die Abstimmung dient hier als Meinungsbild.</p>' : ''}
    </div><div>`;
   if (canVote) {
-    h += `<div class="letter"><h3>Ihre Stimme</h3>${mine ? `<p class="note">Sie haben am ${esc(dmy(p.meineStimme.zeit))} mit <b>${VOTE[mine]}</b> gestimmt. Bis zum Ende der Frist können Sie Ihre Stimme ändern.</p>` : `<p class="note">Bitte bis am ${esc(dmy(p.frist))} abstimmen.</p>`}
+    h += `<div class="letter"><h3>Deine Stimme</h3>${mine ? `<p class="note">Du hast am ${esc(dmy(p.meineStimme.zeit))} mit <b>${VOTE[mine]}</b> gestimmt. Bis zum Ende der Frist kannst du deine Stimme ändern.</p>` : `<p class="note">Bitte bis am ${esc(dmy(p.frist))} abstimmen.</p>`}
       <label for="kom-${esc(p.id)}">Bemerkung (optional, nach Abschluss für alle sichtbar)</label><textarea id="kom-${esc(p.id)}" rows="2" maxlength="1000">${esc(p.meineStimme?.kommentar || '')}</textarea>
       <div class="tools" style="margin-top:12px">${Object.entries(VOTE).map(([k, l]) => `<button class="btn${mine === k ? ' primary' : ''}" data-vote="${k}" data-pid="${esc(p.id)}" aria-pressed="${mine === k}">${l}</button>`).join('')}</div>
       <p class="msg" role="status">${esc(Q.msg[p.id] || '')}</p></div>`;
   } else if (P.isOwner() && mine) {
-    h += `<p class="note">Ihre Stimme: <b>${VOTE[mine]}</b></p>`;
+    h += `<p class="note">Deine Stimme: <b>${VOTE[mine]}</b></p>`;
   }
   const names = Q.data.owners.map(o => {
     const v = p.stimmen?.[o.id];
@@ -270,7 +270,7 @@ async function adminAction(act, pid, ok) {
     if (act === 'edit') { Q.edit = pid; render(); return; }
     if (act === 'noconf') { $('conf-' + pid).innerHTML = ''; return; }
     if (act === 'open') {
-      if (!ok) return confirmBox(pid, `Abstimmung über «${esc(p.titel)}» eröffnen? Danach sehen alle Eigentümer das Projekt. Die Einladung per E-Mail verschicken Sie anschliessend separat.`, 'open', 'Eröffnen');
+      if (!ok) return confirmBox(pid, `Abstimmung über «${esc(p.titel)}» eröffnen? Danach sehen alle Eigentümer das Projekt. Die Einladung per E-Mail verschickst du anschliessend separat.`, 'open', 'Eröffnen');
       await P.api('/api/admin/projekte/status', {method: 'POST', body: {id: pid, status: 'offen'}}); Q.msg['a' + pid] = 'Die Abstimmung ist eröffnet.';
     }
     if (act === 'info') {
@@ -298,7 +298,7 @@ async function adminAction(act, pid, ok) {
       say('Wird gesendet …');
       const j = await P.api('/api/admin/projekte/mail', {method: 'POST', body: {id: pid, test, art: test ? (p.status === 'abgeschlossen' ? 'ergebnis' : 'eroeffnet') : art}});
       const okN = j.results.filter(r => r.ok).length, bad = j.results.filter(r => !r.ok);
-      say(test ? (okN ? 'Testmail an Sie gesendet.' : 'Testmail konnte nicht gesendet werden.')
+      say(test ? (okN ? 'Testmail an dich gesendet.' : 'Testmail konnte nicht gesendet werden.')
         : `${okN} E-Mail(s) gesendet.` + (bad.length ? ' Nicht gesendet: ' + bad.map(r => `${ownerName(r.owner)} (${r.error})`).join(', ') : ''));
       $('conf-' + pid).innerHTML = ''; return;
     }
@@ -325,7 +325,7 @@ $('vProj').addEventListener('click', async e => {
     try {
       const v = await P.api(`/api/projekte/${pid}/stimme`, {method: 'POST', body: {stimme: b.dataset.vote, kommentar: $('kom-' + pid)?.value || ''}});
       const i = Q.data.projekte.findIndex(x => x.id === pid); Q.data.projekte[i] = v;
-      Q.msg[pid] = `Danke, Ihre Stimme (${VOTE[b.dataset.vote]}) ist gespeichert.`; render();
+      Q.msg[pid] = `Danke, deine Stimme (${VOTE[b.dataset.vote]}) ist gespeichert.`; render();
     } catch (err) { Q.msg[pid] = err.message || 'Die Stimme konnte nicht gespeichert werden.'; render(); }
     return;
   }

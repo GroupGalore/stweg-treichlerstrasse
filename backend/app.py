@@ -18,6 +18,7 @@ import html
 import json
 import os
 import re
+import unicodedata
 import secrets
 import string
 import time
@@ -183,7 +184,7 @@ def build_mail(p, o, contact, with_akonto):
     due = None
     if not prov and p.get("frist") and p.get("reDatum"):
         due = (date.fromisoformat(p["reDatum"]) + timedelta(days=int(p["frist"]))).isoformat()
-    anrede = contact.get("anrede") or f"Guten Tag {o['adr1']}"
+    anrede = contact.get("anrede") or f"Hallo {vorname(o['kurz'])}"
     subject = f"{'Provisorische Berechnung' if prov else 'Abrechnung'} Ausgaben und Erneuerungsfonds {p['per']} – Treichlerstrasse 2"
     tr = lambda a, b, bold=False: (f"<tr><td>{'<b>' if bold else ''}{e(a)}{'</b>' if bold else ''}</td>"
                                    f"<td align=\"right\">{'<b>' if bold else ''}{e(b)}{'</b>' if bold else ''}</td></tr>")
@@ -217,7 +218,7 @@ def build_mail(p, o, contact, with_akonto):
         ak.append(f"</table><p>Zahlungszweck: Akonto {e(p['akNeuText'])}</p>")
         b.append("".join(ak))
     if SITE_URL:
-        b.append(f"<p>Die Übersicht der Gemeinschaft finden Sie im Portal: <a href=\"{e(SITE_URL)}\">{e(SITE_URL)}</a></p>")
+        b.append(f"<p>Die Übersicht der Gemeinschaft findest du im Portal: <a href=\"{e(SITE_URL)}\">{e(SITE_URL)}</a></p>")
     b.append(f"<p>Freundliche Grüsse<br>Die Stockwerkeigentümergemeinschaft, vertreten durch {e(p['verwaltung'])}</p>")
     return subject, "\n".join(b)
 
@@ -289,15 +290,21 @@ def ensure_user(email, role, owner="", unit=""):
     return created
 
 
+def vorname(kurz):
+    """«Zuegg, Robert u. Theres» -> «Robert und Theres»"""
+    v = kurz.split(",", 1)[1].strip() if "," in kurz else kurz
+    return v.replace(" u. ", " und ")
+
+
 def invite(email, role):
-    what = {"verwaltung": "den Verwaltungsbereich", "eigentuemer": "die Abrechnungen der Gemeinschaft und Ihre eigene Abrechnung",
+    what = {"verwaltung": "den Verwaltungsbereich", "eigentuemer": "die Abrechnungen der Gemeinschaft und deine eigene Abrechnung",
             "mieter": "Informationen und Mitteilungen rund um das Haus"}[role]
-    body = (f"<p>Guten Tag</p><p>Für Sie wurde ein Zugang zum Portal der Stockwerkeigentümergemeinschaft Treichlerstrasse 2 eingerichtet. "
-            f"Dort finden Sie {e(what)}.</p>"
+    body = (f"<p>Hallo</p><p>Für dich wurde ein Zugang zum Portal der Stockwerkeigentümergemeinschaft Treichlerstrasse 2 eingerichtet. "
+            f"Dort findest du {e(what)}.</p>"
             f"<p><a href=\"{e(SITE_URL)}\">{e(SITE_URL)}</a></p>"
-            f"<p>Zum Anmelden geben Sie diese E-Mail-Adresse ein. Sie erhalten dann einen Code per E-Mail; ein Passwort brauchen Sie nicht.</p>"
+            f"<p>Zum Anmelden gibst du diese E-Mail-Adresse ein. Du erhältst dann einen Code per E-Mail; ein Passwort brauchst du nicht.</p>"
             f"<p>Freundliche Grüsse<br>Die Verwaltung</p>")
-    send_mail(email, "Ihr Zugang zum Portal Treichlerstrasse 2", body)
+    send_mail(email, "Dein Zugang zum Portal Treichlerstrasse 2", body)
 
 
 def note_visit(email):
@@ -638,7 +645,7 @@ def project_mail(proj, owners, o, art):
     row = next((r for r in sp["rows"] if r["id"] == o["id"]), None) if sp else None
     titel = {"eroeffnet": "Abstimmung", "erinnerung": "Erinnerung: Abstimmung", "ergebnis": "Ergebnis der Abstimmung"}[art]
     subject = f"{titel}: {proj['titel']} (STWEG Treichlerstrasse 2)"
-    parts = [f"<p>Guten Tag {e(o['kurz'])}</p>"]
+    parts = [f"<p>Hallo {e(vorname(o['kurz']))}</p>"]
     if art == "ergebnis":
         t = proj.get("ergebnis") or {}
         st = t.get("stimmen", {})
@@ -651,10 +658,10 @@ def project_mail(proj, owners, o, art):
         if a and row:
             parts.append(f"<p>Kosten gemäss empfohlenem Angebot ({e(a['firma'])}): {chf(a['betrag'])}"
                          + (f", davon {chf(sp['ef'])} aus dem Erneuerungsfonds" if sp["ef"] else "")
-                         + f".<br>Ihr Anteil: <b>{chf(row['total'])}</b>"
+                         + f".<br>Dein Anteil: <b>{chf(row['total'])}</b>"
                          + (f" (davon {chf(row['rest'])} zusätzlich zu bezahlen)" if sp["ef"] else "") + ".</p>")
         if proj.get("frist"):
-            parts.append(f"<p>Bitte stimmen Sie bis am <b>{dmy(proj['frist'])}</b> ab.</p>")
+            parts.append(f"<p>Bitte stimme bis am <b>{dmy(proj['frist'])}</b> ab.</p>")
     parts.append(f'<p><a href="{e(SITE_URL)}/#projekte">Zum Portal</a></p><p>Freundliche Grüsse<br>Die Verwaltung</p>')
     return subject, "".join(parts)
 
@@ -799,8 +806,12 @@ def route(method, path, event):
         key = f"pdf/{per}/{owner}.pdf"
         if not exists(key):
             raise HttpError(404, "Für diese Abrechnung gibt es noch kein PDF")
+        doc = get_json(f"data/periods/{per}.json", {}) or {}
+        kurz = next((o.get("kurz", "") for o in doc.get("owners", []) if o.get("id") == owner), "")
+        name = re.sub(r"[^A-Za-z0-9_-]+", "", unicodedata.normalize("NFKD", kurz.replace(" u. ", "_und_").replace(", ", "_").replace(" ", "_")).encode("ascii", "ignore").decode())
+        fn = f"Abrechnung_{per}_{name or owner}.pdf"
         url = s3().generate_presigned_url("get_object", ExpiresIn=300, Params={
-            "Bucket": BUCKET, "Key": key, "ResponseContentDisposition": f'attachment; filename="Abrechnung-{per}-{owner}.pdf"'})
+            "Bucket": BUCKET, "Key": key, "ResponseContentDisposition": f'attachment; filename="{fn}"'})
         return {"url": url}
 
 
@@ -857,7 +868,7 @@ def route(method, path, event):
     if method == "POST" and m:
         need(user, "eigentuemer")
         if not OWNER_RE.match(user["owner"] or ""):
-            raise HttpError(403, "Ihr Zugang ist keinem Eigentümer zugeordnet")
+            raise HttpError(403, "Dein Zugang ist keinem Eigentümer zugeordnet")
         proj = find_project(load_projects(), m.group(1))
         if proj.get("status") != "offen":
             raise HttpError(409, "Die Abstimmung ist nicht offen")
@@ -911,7 +922,7 @@ def route(method, path, event):
         if len(text) > MAX_NACHRICHT:
             raise HttpError(400, f"Die Nachricht ist zu lang (höchstens {MAX_NACHRICHT} Zeichen)")
         if not admin and not OWNER_RE.match(user["owner"] or ""):
-            raise HttpError(403, "Ihr Zugang ist keinem Eigentümer zugeordnet")
+            raise HttpError(403, "Dein Zugang ist keinem Eigentümer zugeordnet")
         if len(load_messages(v["id"])) >= 500:
             raise HttpError(409, "Zu dieser Versammlung sind keine weiteren Nachrichten möglich")
         von = "Verwaltung" if admin and b.get("alsVerwaltung", True) else ""

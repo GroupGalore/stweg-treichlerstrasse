@@ -111,8 +111,8 @@ function show(view) {
   const withPeriods = !['haus', 'projekte', 'versammlungen'].includes(S.view) && Object.keys(S.periods).length;
   $('lead').hidden = !withPeriods; $('tabs').hidden = !withPeriods;
   renderNav();
-  if (S.view === 'projekte') { $('title').textContent = 'Investitionsentscheide'; $('sub').textContent = 'Projekte, Angebote und Ihr Kostenanteil – und Ihre Stimme dazu.'; window.renderProjekte?.(); }
-  else if (S.view === 'versammlungen') { $('title').textContent = 'Versammlungen'; $('sub').textContent = 'Traktanden der nächsten Sitzung, Protokolle der letzten Jahre und Ihre Nachrichten dazu.'; window.renderVersammlungen?.(); }
+  if (S.view === 'projekte') { $('title').textContent = 'Investitionsentscheide'; $('sub').textContent = 'Projekte, Angebote und dein Kostenanteil – und deine Stimme dazu.'; window.renderProjekte?.(); }
+  else if (S.view === 'versammlungen') { $('title').textContent = 'Versammlungen'; $('sub').textContent = 'Traktanden der nächsten Sitzung, Protokolle der letzten Jahre und eure Nachrichten dazu.'; window.renderVersammlungen?.(); }
   else if (S.view === 'haus') renderHaus();
   else if (cur()) renderAll();
   if (S.view === 'verwaltung') loadAdmin();
@@ -183,8 +183,8 @@ houseSvg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === '
 function renderLetter() {
   const p = cur(), o = ownerOf(S.owner);
   if (!o) {
-    $('letter').innerHTML = isAdmin() ? '<p class="empty">Wohnung im Hausbild anklicken oder Eigentümer wählen, um die Abrechnung zu sehen.</p>' : '<p class="empty">Für Ihren Zugang ist keine Abrechnung hinterlegt.</p>';
-    $('akonto').innerHTML = ''; $('stmtTitle').textContent = isAdmin() ? 'Abrechnung je Eigentümer' : 'Ihre Abrechnung'; $('pdfBtn').hidden = true; $('pdfNote').textContent = ''; return; }
+    $('letter').innerHTML = isAdmin() ? '<p class="empty">Wohnung im Hausbild anklicken oder Eigentümer wählen, um die Abrechnung zu sehen.</p>' : '<p class="empty">Für deinen Zugang ist keine Abrechnung hinterlegt.</p>';
+    $('akonto').innerHTML = ''; $('stmtTitle').textContent = isAdmin() ? 'Abrechnung je Eigentümer' : 'Deine Abrechnung'; $('pdfBtn').hidden = true; $('pdfNote').textContent = ''; return; }
   const prov = p.status === 'vorläufig', rund = +(o.betrag - o.total).toFixed(2), L = o.lines;
   let rows = `<tr class="hd"><td>Wohneinheit</td><td class="num">Wertquote</td><td class="num">Anteil</td></tr>`;
   rows += L.units.map(u => `<tr><td>${esc(u.lang)}</td><td class="num">${pct(u.wq)}</td><td class="num">${chf(u.anteil)}</td></tr>`).join('');
@@ -202,7 +202,7 @@ function renderLetter() {
     o.akontoNeu.map(a => `<tr><td>${esc(a.kurz)}</td><td class="num">${esc(a.monate)} × ${chf(a.hw)}</td><td class="num">${a.hz ? `${esc(a.monate)} × ${chf(a.hz)}` : 'via Techem'}</td><td class="num">${chf(a.total)}</td></tr>` +
       (a.ausgl ? `<tr><td colspan="3">${esc(a.ausglTxt || 'Ausgleich')}</td><td class="num">${chf(a.ausgl)}</td></tr>` : '')).join('') + `</tbody></table></div>` : '';
   const mine = !isAdmin() && o.id === S.me.owner;
-  $('stmtTitle').textContent = mine ? 'Ihre Abrechnung' : `Abrechnung ${o.kurz}`;
+  $('stmtTitle').textContent = mine ? 'Deine Abrechnung' : `Abrechnung ${o.kurz}`;
   const hasPdf = (p.pdfs || []).includes(o.id);
   $('pdfBtn').hidden = !hasPdf; $('pdfNote').textContent = !hasPdf && !isAdmin() && !mine ? 'Das PDF steht nur der jeweiligen Eigentümerin bzw. dem Eigentümer zur Verfügung.' : hasPdf ? (p.status === 'archiv' ? 'Original-Rechnung und Akonto-Rechnungen von damals.' : `Seite 1: ${p.status === 'vorläufig' ? 'provisorische Berechnung' : 'Rechnung'} laufende Kosten. Danach je Wohnung die Akonto-Rechnung ${p.akNeuText || ''}.`) : 'PDF folgt mit der definitiven Abrechnung.';
 }
@@ -331,7 +331,7 @@ function renderUsers() {
   const seen = us.filter(u => u.letzte).length;
   $('usersTitle').textContent = `Bestehende Zugänge (${us.length}, davon ${seen} schon im Portal)`;
   $('users').innerHTML = `<thead><tr><th>E-Mail</th><th>Rolle</th><th>Zuordnung</th><th>Zuletzt im Portal</th><th></th></tr></thead><tbody>` +
-    us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLE[u.role] || '–')}</td><td>${esc(who(u))}</td><td>${u.letzte ? `${esc(ts(u.letzte))}<br><span class="note">${u.besuche}× seit ${esc(dmy(u.erste.slice(0, 10)))}</span>` : '<span class="note">noch nie</span>'}</td><td>${u.email === S.me.email ? '<span class="note">Sie</span>' : `<button class="btn" data-del="${esc(u.email)}">Löschen</button>`}</td></tr>`).join('') + '</tbody>';
+    us.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(ROLE[u.role] || '–')}</td><td>${esc(who(u))}</td><td>${u.letzte ? `${esc(ts(u.letzte))}<br><span class="note">${u.besuche}× seit ${esc(dmy(u.erste.slice(0, 10)))}</span>` : '<span class="note">noch nie</span>'}</td><td>${u.email === S.me.email ? '<span class="note">du</span>' : `<button class="btn" data-del="${esc(u.email)}">Löschen</button>`}</td></tr>`).join('') + '</tbody>';
 }
 $('uRole').addEventListener('change', () => { $('uOwnerRow').hidden = $('uRole').value !== 'eigentuemer'; $('uUnitRow').hidden = $('uRole').value !== 'mieter'; });
 $('userForm').addEventListener('submit', async ev => {
@@ -391,7 +391,7 @@ async function start() {
     await loadData();
     show(location.hash.slice(1));
   } catch (e) {
-    if (e.status === 403) { $('sub').textContent = 'Ihrem Zugang ist noch keine Rolle zugewiesen. Bitte bei der Verwaltung melden.'; $('subbar').hidden = false; }
+    if (e.status === 403) { $('sub').textContent = 'Deinem Zugang ist noch keine Rolle zugewiesen. Bitte bei der Verwaltung melden.'; $('subbar').hidden = false; }
     else if (e.status !== 401) $('sub').textContent = 'Die Daten konnten nicht geladen werden. Bitte später erneut versuchen.';
   }
 }

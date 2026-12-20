@@ -37,7 +37,7 @@ function render() {
   const lst = V.data.versammlungen;
   $('versAdmin').hidden = !P.isAdmin();
   if (V.edit) { $('versList').innerHTML = editor(V.edit === 'neu' ? {} : lst.find(v => v.id === V.edit) || {}); return; }
-  if (!lst.length) { $('versList').innerHTML = `<p class="empty">${P.isAdmin() ? 'Noch keine Versammlungen erfasst. Mit «Neue Versammlung» legen Sie die nächste Sitzung oder ein früheres Protokoll an.' : 'Zurzeit sind keine Versammlungen erfasst.'}</p>`; return; }
+  if (!lst.length) { $('versList').innerHTML = `<p class="empty">${P.isAdmin() ? 'Noch keine Versammlungen erfasst. Mit «Neue Versammlung» legst du die nächste Sitzung oder ein früheres Protokoll an.' : 'Zurzeit sind keine Versammlungen erfasst.'}</p>`; return; }
   const next = lst.filter(v => !v.vorbei && v.status !== 'durchgefuehrt'), past = lst.filter(v => !next.includes(v));
   let h = '';
   if (next.length) h += `<div class="sect-h"><h2>${next.length > 1 ? 'Kommende Versammlungen' : 'Nächste Versammlung'}</h2></div>` + next.map(v => card(v, true)).join('');
@@ -82,12 +82,12 @@ function messages(v, upcoming) {
   const opts = upcoming ? ['nachricht', 'antrag'] : ['nachricht', 'protokoll'];
   const d = V.draft[v.id] || {};
   return `<div class="vote msgs"><h3>Nachrichten der Eigentümer${ms.length ? ` (${ms.length})` : ''}</h3>
-   <p class="note">${upcoming ? 'Fragen, Hinweise oder Anträge zur Traktandenliste. Alle Eigentümer und die Verwaltung sehen Ihre Nachricht.' : 'Bemerkungen zum Protokoll oder Nachfragen. Alle Eigentümer und die Verwaltung sehen Ihre Nachricht.'}</p>
+   <p class="note">${upcoming ? 'Fragen, Hinweise oder Anträge zur Traktandenliste. Alle Eigentümer und die Verwaltung sehen deine Nachricht.' : 'Bemerkungen zum Protokoll oder Nachfragen. Alle Eigentümer und die Verwaltung sehen deine Nachricht.'}</p>
    ${ms.length ? `<ul class="msglist">${ms.map(m => `<li class="${m.von === 'Verwaltung' ? 'vw' : ''}${m.eigene ? ' mine' : ''}">
       <div class="mhead"><b>${esc(m.von)}</b><span class="note">${esc(zeit(m.zeit))}</span>${m.art !== 'nachricht' ? `<span class="pill${m.art === 'antrag' ? ' prov' : ''}">${esc(arten[m.art] || '')}</span>` : ''}${m.traktandum && v.traktanden?.[m.traktandum - 1] ? `<span class="note">zu Traktandum ${m.traktandum}: ${esc(v.traktanden[m.traktandum - 1].titel)}</span>` : ''}</div>
       ${para(m.text)}${m.loeschbar ? `<button class="btn mini" data-delmsg="${esc(m.id)}" data-vid="${esc(v.id)}">Löschen</button>` : ''}</li>`).join('')}</ul>` : '<p class="empty" style="margin:8px 0">Noch keine Nachrichten.</p>'}
    <form class="letter msgform" data-vid="${esc(v.id)}">
-    <label for="mt-${esc(v.id)}">${P.isAdmin() ? 'Nachricht als Verwaltung' : 'Ihre Nachricht'}</label>
+    <label for="mt-${esc(v.id)}">${P.isAdmin() ? 'Nachricht als Verwaltung' : 'Deine Nachricht'}</label>
     <textarea id="mt-${esc(v.id)}" rows="3" maxlength="4000" required>${esc(d.text || '')}</textarea>
     <div class="grid3">
      <div><label for="ma-${esc(v.id)}">Art</label><select id="ma-${esc(v.id)}">${opts.map(k => `<option value="${k}" ${d.art === k ? 'selected' : ''}>${esc(arten[k])}</option>`).join('')}</select></div>
@@ -124,7 +124,7 @@ function editor(v) {
    <h3 style="margin-top:22px">Dateien</h3>
    <ul class="flist" id="vFiles">${(v.dateien || []).map(fileRow).join('')}</ul>
    <div class="tools"><select id="vKat" aria-label="Art der neuen Dateien">${opt(d.kategorien, 'protokoll')}</select><input type="file" multiple accept="${EXT.map(e => '.' + e).join(',')}" id="vUpload"></div>
-   <p class="note">Wählen Sie zuerst die Art (Protokoll, Einladung, Beilage) und dann die Dateien. PDF, Bilder, Word, Excel, PowerPoint, ZIP; höchstens ${MAXF} Dateien.</p>
+   <p class="note">Wähle zuerst die Art (Protokoll, Einladung, Beilage) und dann die Dateien. PDF, Bilder, Word, Excel, PowerPoint, ZIP; höchstens ${MAXF} Dateien.</p>
    <div class="tools" style="margin-top:20px"><button class="btn primary" type="submit">Speichern</button><button class="btn" type="button" data-act="cancel">Abbrechen</button></div>
    <p class="msg" role="status" id="vMsg"></p>
   </form>`;
@@ -232,7 +232,7 @@ $('vVers').addEventListener('submit', async e => {
   try {
     const tr = $('mr-' + vid)?.value;
     const v = await P.api(`/api/versammlungen/${vid}/nachrichten`, {method: 'POST', body: {text, art: $('ma-' + vid).value, traktandum: tr ? +tr : null}});
-    delete V.draft[vid]; V.msg[vid] = 'Danke, Ihre Nachricht ist veröffentlicht.'; replace(v);
+    delete V.draft[vid]; V.msg[vid] = 'Danke, deine Nachricht ist veröffentlicht.'; replace(v);
   } catch (err) { V.msg[vid] = err.message || 'Die Nachricht konnte nicht gesendet werden.'; V.draft[vid] = {text, art: $('ma-' + vid).value, tr: $('mr-' + vid)?.value}; render(); }
 });
 }

@@ -207,7 +207,7 @@ def test_projekt_flow(env):
     app.put_json("data/contacts.json", {k: {"email": f"{k}@example.ch"} for k in ("E1", "E2", "E3")})
     s, r = adm("POST", "/api/admin/projekte/mail", {"id": pid, "art": "erinnerung"})
     assert s == 200 and [x["owner"] for x in r["results"]] == ["E3"]
-    assert "Ihr Anteil" in sent[-1][2]
+    assert "Dein Anteil" in sent[-1][2]
     s, p = adm("POST", "/api/admin/projekte/status", {"id": pid, "status": "abgeschlossen"})
     assert p["tally"]["stand"] == "abgelehnt"           # 60 % Wertquote, aber nur 1 von 3 Koepfen (doppeltes Mehr)
     assert vote("E3", "ja")[0] == 409                                                # geschlossen
