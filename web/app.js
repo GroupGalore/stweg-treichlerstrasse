@@ -156,12 +156,11 @@ function drawHouse() {
   const maisonette = (i, ux, uy, uw, uh) => {
     const inner = i === 0 ? ux + uw : ux, outer = i === 0 ? ux : ux + uw, tip = i === 0 ? x0 - 10 : x1 + 10;
     const knee = i === 0 ? W / 2 - flatHalf : W / 2 + flatHalf;
-    return `M${outer} ${uy + uh} L${outer} ${eave} L${tip} ${eave} L${knee} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
+    if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tip} ${eave} L${knee} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
+    /* links: Dachterrasse als Balken über das ganze flache Dach, gehört zur linken Wohnung */
+    const tT = flatY - 14, tB = flatY - 4, xe = W / 2 + flatHalf;
+    return `M${outer} ${uy + uh} L${outer} ${eave} L${tip} ${eave} L${knee} ${flatY} L${knee} ${tT} L${xe} ${tT} L${xe} ${tB} L${inner} ${tB} L${inner} ${uy + uh} Z`;
   };
-  let rail = '';
-  { const xa = W / 2 - flatHalf + 6, xb = W / 2 + flatHalf - 6, top = flatY - 11, n = Math.max(4, Math.round((xb - xa) / 22));
-    rail = `<g stroke="var(--ink)" stroke-width="1.2" pointer-events="none" filter="url(#h-rough)"><line x1="${xa}" y1="${top}" x2="${xb}" y2="${top}"/>` +
-      Array.from({length: n + 1}, (_, k) => { const x = xa + k * (xb - xa) / n; return `<line x1="${x}" y1="${top}" x2="${x}" y2="${flatY}"/>`; }).join('') + `</g>`; }
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
     const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
@@ -183,7 +182,6 @@ function drawHouse() {
         : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>`}` +
       lines.map(([t, fs, fw, it], i) => `<text x="${cx}" y="${top + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="${fw}"${it ? ' font-style="italic"' : ''} fill="${ink}" style="stroke:${stroke}">${esc(t)}</text>`).join('') + `</g>`;
   }); y += h; });
-  out += rail;
   out += `<rect x="0" y="${ground}" width="${W}" height="${H - ground}" fill="var(--blue3)"/><line x1="0" x2="${W}" y1="${ground}" y2="${ground}" stroke="var(--ink)" stroke-width="2"/>`;
   out += `<text x="${x0}" y="${H - 12}" font-size="13" fill="var(--mute)">${narrow ? 'Anteil je Wohnung' : `Anteil je Wohnung an ${esc(chf(p.totals.total))}`}</text>`;
   houseSvg.innerHTML = out;
