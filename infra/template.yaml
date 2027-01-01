@@ -170,7 +170,8 @@ Resources:
         - EmailSendingAccount: DEVELOPER
           SourceArn: !Sub "arn:aws:ses:${CognitoSesRegion}:${AWS::AccountId}:identity/${SenderEmail}"
           From: !Sub "STWEG Treichlerstrasse 2 <${SenderEmail}>"
-      # Text der Anmeldecode-Mail: infra/anmeldemail.json (setzt deploy.yml, CloudFormation uebernimmt ihn bei MFA OFF nicht)
+      LambdaConfig:
+        CustomMessage: !GetAtt AnmeldemailFunction.Arn  # Text: backend/anmeldemail.py
       Schema:
         - {Name: owner, AttributeDataType: String, Mutable: true}
         - {Name: unit, AttributeDataType: String, Mutable: true}
@@ -181,6 +182,20 @@ Resources:
       UserPoolId: !Ref UserPool
       Domain: !Sub "stweg-tr2-${AWS::AccountId}"
       ManagedLoginVersion: 2
+
+  AnmeldemailFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../backend/
+      Handler: anmeldemail.handler
+
+  AnmeldemailPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref AnmeldemailFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
 
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
