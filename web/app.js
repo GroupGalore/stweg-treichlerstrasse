@@ -143,7 +143,7 @@ const houseSvg = $('house');
 function drawHouse() {
   const p = cur(); if (!p || $('lead').hidden) return;
   const W = houseSvg.clientWidth, H = houseSvg.clientHeight; if (!W || !H) return;
-  const narrow = W < 520, m = narrow ? 14 : 28, roofH = H * .17, ground = H - 34, bodyTop = m + roofH;
+  const narrow = W < 520, m = narrow ? 14 : 28, roofH = H * .21, ground = H - 34, bodyTop = m + roofH;
   const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
   const fh = (ground - bodyTop) / tot, x0 = m - 3, x1 = W - m + 3, stairW = narrow ? 44 : 92, half = (x1 - x0 - stairW) / 2;
   let y = bodyTop, out = '';
@@ -157,16 +157,20 @@ function drawHouse() {
     /* links: das Dachgeschoss reicht über den Treppenaufgang bis zur rechten Wohnung; Dachterrasse als Balken über das ganze Dach */
     return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${dach} ${flatY - 7} L${dach} ${eave} L${inner} ${eave} L${inner} ${uy + uh} Z`;
   };
-  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), dazu je zwei Lukarnen mit Dreiecksgiebel pro Wohnung, direkt über der Traufe */
+  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), pro Wohnung oben zwei Dachfenster und darunter, direkt über der Traufe, zwei Lukarnen mit Dreiecksgiebel */
+  const skH = narrow ? 30 : 40, skY = flatY + 10, lukH = narrow ? 58 : 70;
   const roofFace = (i, ux, uw, yb) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
-    const ww = narrow ? 30 : 48, bh = (yb - eave) * .56, gh = (yb - eave) * .24, wy = yb - bh;
+    const ww = narrow ? 30 : 48, bh = lukH * .69, gh = lukH * .31, wy = yb - bh;
     const fenster = (i === 0 ? [ux + uw * .24, ux + uw * .76] : [x0 + half + stairW / 2, ux + uw / 2]).map(c => { const l = c - ww / 2;
       return `<g filter="url(#h-line)" pointer-events="none" stroke="var(--ink)" stroke-linejoin="round"><rect x="${l}" y="${wy}" width="${ww}" height="${bh}" fill="var(--rule)" stroke-width="1.4"/>` +
         `<path d="M${l - 5} ${wy} L${c} ${wy - gh} L${l + ww + 5} ${wy} Z" fill="var(--rule)" stroke-width="1.6"/><path d="M${l + 5} ${wy - 4} L${c} ${wy - gh + 6} L${l + ww - 5} ${wy - 4} Z" fill="none" stroke-width=".8"/>` +
         `<rect x="${l + 6}" y="${wy + 6}" width="${ww - 12}" height="${bh - 10}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke-width="1"/><path d="M${c} ${wy + 6} V${yb - 4} M${l + 6} ${wy + 6 + (bh - 10) * .3} H${l + ww - 6}" fill="none" stroke-width="1"/></g>`; }).join('');
+    const dachfenster = [1 / 3, 2 / 3].map(t => { const fw = skH * .8, wx = a + (b - a) * t - fw / 2;
+      return `<g filter="url(#h-line)" pointer-events="none" stroke="var(--ink)"><rect x="${wx}" y="${skY}" width="${fw}" height="${skH}" fill="var(--card)" stroke-width="1.5"/>` +
+        `<rect x="${wx + 4}" y="${skY + 4}" width="${fw - 8}" height="${skH - 8}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke-width=".9"/></g>`; }).join('');
     return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
       `<rect x="${i === 0 ? ux : x0 + half - 5}" y="${eave}" width="${i === 0 ? uw : ux + uw - (x0 + half - 5)}" height="${yb - eave}" fill="url(#h-tiles)" pointer-events="none"/>` +
-      `<path d="${i === 0 ? `M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
+      `<path d="${i === 0 ? `M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + dachfenster + fenster; };
   out += `<rect x="${tipL}" y="${flatY}" width="${tipR - tipL}" height="${eave - flatY}" fill="var(--rule)"/>`;
   out += `<rect x="${tipL}" y="${bodyTop}" width="${tipR - tipL}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   /* Treppenhaus von vorne: je Geschoss links der Lauf zum Zwischenpodest, rechts der Lauf zum nächsten Geschoss */
@@ -196,7 +200,7 @@ function drawHouse() {
     const lines = [[`${u.kurz} · ${pct(u.wq)}`, 12, 400], [nm, narrow ? 13 : 15, 700]];
     if (bew) lines.push([bew, narrow ? 11.5 : 13, 400, true]);
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
-    const lh = narrow ? 16 : 19, cx = f.k !== '4' ? ux + uw / 2 : i === 0 ? (tipL + roofL) / 2 : (ux + tipR) / 2, top = (f.k === '4' ? (flatY + eave) / 2 + 4 : uy + uh / 2) - (lines.length - 1) * lh / 2 + 4;
+    const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = (f.k === '4' ? (skY + skH + uy + uh - lukH) / 2 : uy + uh / 2) - (lines.length - 1) * lh / 2 + 4;
     out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}">${vor}${f.k === '4'
         ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>${roofFace(i, ux, uw, uy + uh)}`
         : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>`}` +
