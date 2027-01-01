@@ -243,6 +243,7 @@ jobs:
           POOL=$(res UserPool)
           CID=$(z cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
           z cognito-idp describe-user-pool --user-pool-id $POOL --query "UserPool.{Email:EmailConfiguration,SignIn:Policies.SignInPolicy}" --output json
+          z cognito-idp get-user-pool-mfa-config --user-pool-id $POOL --query EmailMfaConfiguration --output json
           echo "--- Benutzer"; z cognito-idp list-users --user-pool-id $POOL --query "Users[].[Attributes[?Name=='email']|[0].Value,UserStatus,Enabled]" --output text
           echo "--- InitiateAuth stweg@"
           z cognito-idp initiate-auth --auth-flow USER_AUTH --client-id $CID --auth-parameters USERNAME=stweg@group-galore.com,PREFERRED_CHALLENGE=EMAIL_OTP --query "{Challenge:ChallengeName,Params:ChallengeParameters}" --output json 2>&1 | head -20

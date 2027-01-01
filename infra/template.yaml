@@ -170,6 +170,12 @@ Resources:
         - EmailSendingAccount: DEVELOPER
           SourceArn: !Sub "arn:aws:ses:${CognitoSesRegion}:${AWS::AccountId}:identity/${SenderEmail}"
           From: !Sub "STWEG Treichlerstrasse 2 <${SenderEmail}>"
+      # Text der Anmeldecode-Mail ({####} = Code); eigener Text nur beim Versand ueber SES
+      EmailAuthenticationSubject: !If [UseCognitoEmail, !Ref "AWS::NoValue", "Dein Anmeldecode für das Portal Treichlerstrasse 2"]
+      EmailAuthenticationMessage: !If
+        - UseCognitoEmail
+        - !Ref "AWS::NoValue"
+        - '<p>Hallo,</p><p>Hier ist der Code mit dem Du dich in Deinem Eigentümer- und Mieterportal auf <a href="https://treichlerstrasse2.group-galore.com">https://treichlerstrasse2.group-galore.com</a> anmeldest: <strong>{####}</strong></p><p>Der Code ist nur kurze Zeit und nur einmal gültig.</p><p>Herzliche Grüsse</p><p>Marc</p>'
       Schema:
         - {Name: owner, AttributeDataType: String, Mutable: true}
         - {Name: unit, AttributeDataType: String, Mutable: true}
