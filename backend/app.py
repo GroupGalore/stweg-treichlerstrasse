@@ -213,6 +213,8 @@ def build_mail(p, o, contact, with_akonto):
     if not prov and offen > 0:
         b.append(f"<p>{'Zahlbar bis ' + e(dmy(due)) + ' auf' if due else 'Zu überweisen auf'}: {e(p['iban'])}, {e(p['bankName'])}<br>"
                  f"Zahlungszweck: Ausgaben/EF {e(p['per'])} {e(o['kurz'])}</p>")
+    if o.get("efVoraus"):
+        b.append(f"<p>{e(abrechnung.voraus_text(p, o, chf, dmy))}</p>")
     b.append(f"<p>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): {e(chf(o['stabz']))}</p>")
     if with_akonto and o.get("akontoNeu"):
         ak = ["<h3>Akontozahlungen " + e(p["akNeuText"]) + "</h3><table cellpadding=\"4\"><tr><th align=\"left\">Wohnung</th>"
@@ -836,6 +838,21 @@ def buchhaltung(method, path, b):
             neu["owners"] = [dict(o, bezahlt=rg[o["id"]]) if rg.get(o["id"]) else dict(o) for o in alt["owners"]]
         return speichere_periode(alt, abrechnung.berechne(neu))
 
+    if method == "PUT" and path == "/api/admin/vorauszahlung":
+        # Vorauszahlung in den Erneuerungsfonds: wird auf der Abrechnung bestaetigt, aendert den Betrag nicht
+        alt = bearbeitbar(b, "vorläufig")
+        if b.get("owner") not in {o["id"] for o in alt["owners"]}:
+            raise HttpError(400, "Eigentümer ungültig")
+        betrag = abrechnung.zahl(b.get("betrag") or 0)
+        if betrag < 0:
+            raise HttpError(400, "Der Betrag darf nicht negativ sein")
+        neu = abrechnung.berechne(alt)
+        o = next(o for o in neu["owners"] if o["id"] == b["owner"])
+        o.pop("efVoraus", None)
+        if betrag:
+            o["efVoraus"] = {"betrag": betrag, "datum": abrechnung.datum(b.get("datum"))}
+        return speichere_periode(alt, neu)
+
     if method == "PUT" and path == "/api/admin/zahlung":
         p = period(b.get("per"))
         if p.get("status") == "archiv" or b.get("owner") not in {o["id"] for o in p["owners"]}:
@@ -873,6 +890,7 @@ def route(method, path, event):
                     o.pop("hinweis", None)
                     if o["id"] != user["owner"]:
                         o.pop("bezahlt", None)
+                        o.pop("efVoraus", None)
             d["pdfs"] = [o["id"] for o in d.get("owners", []) if (admin or o["id"] == user["owner"]) and exists(f"pdf/{d['per']}/{o['id']}.pdf")]
         return {"periods": docs, "owner": user["owner"]}
 

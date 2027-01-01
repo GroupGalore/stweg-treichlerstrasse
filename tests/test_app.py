@@ -425,3 +425,21 @@ def test_qr_rechnung_inhalt(env):
     z = r.qr_daten("CH93 0076 2011 6238 5295 7", 1234.5, r.adresse(o), "Akonto 01.01. – 30.06.2027").split("\r\n")
     assert len(z) == 31 and z[:4] == ["SPC", "0200", "1", "CH9300762011623852957"] and z[18:20] == ["1234.50", "CHF"]
     assert z[20:27] == ["S", "Anna Muster", "Musterweg", "3a", "8000", "Zürich", "CH"] and z[27:] == ["NON", "", "Akonto 01.01. - 30.06.2027", "EPD"]
+
+
+def test_vorauszahlung_erneuerungsfonds(env):
+    app, _ = env
+    p = _buch_periode(app)
+    v = lambda rolle="verwaltung", **k: call(app, "PUT", "/api/admin/vorauszahlung", [rolle], owner="E2",
+                                             body=dict({"per": "II-2026", "rev": 0, "owner": "E2", "betrag": 1500, "datum": "2026-12-29"}, **k))
+    assert v("eigentuemer")[0] == 403 and v(owner="E9")[0] == 400 and v(datum="")[0] == 400 and v(betrag=-1)[0] == 400
+    s, n = v()
+    assert s == 200 and n["owners"][1]["efVoraus"]["betrag"] == 1500
+    assert n["owners"][1]["betrag"] == p["owners"][1]["betrag"] and n["totals"] == p["totals"]     # aendert keine Betraege
+    see = lambda o: [x.get("efVoraus") for x in call(app, "GET", "/api/periods", ["eigentuemer"], owner=o)[1]["periods"][0]["owners"]]
+    assert see("E1") == [None, None] and see("E2")[1]["betrag"] == 1500
+    s, n = call(app, "POST", "/api/admin/abschluss", ["verwaltung"], body={"per": "II-2026", "rev": 1, "reDatum": "2027-01-20", "frist": 30})
+    assert n["owners"][1]["efVoraus"]["datum"] == "2026-12-29"                                     # bleibt beim Abschluss erhalten
+    html = call(app, "POST", "/api/admin/preview", ["verwaltung"], body={"per": "II-2026", "owner": "E2"})[1]["html"]
+    assert "Vorauszahlung Erneuerungsfonds: CHF 1'500.00, eingegangen am 29.12.2026" in app.html.unescape(html) and "wird 2027" in html
+    assert v(rev=2)[0] == 409

@@ -12,6 +12,8 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen import canvas
 
+from abrechnung import voraus_text
+
 W, H = A4
 L, R = 20 * mm, W - 20 * mm
 N, B, I = "Helvetica", "Helvetica-Bold", "Helvetica-Oblique"
@@ -205,6 +207,11 @@ def erstelle(p, o):
     text = "Hochrechnung" if prov else "Guthaben" if offen < 0 else "Zu bezahlen"
     y = zeile(c, y - .6 * mm, [(118 * mm, text, 0), (R, chf(abs(offen)), 1)], B, 11.5, 5.5 * mm)
     c.setLineWidth(1); c.line(118 * mm, y + 3.6 * mm, R, y + 3.6 * mm)
+    if o.get("efVoraus"):
+        c.setFont(N, 9)
+        for t in simpleSplit(voraus_text(p, o, chf, dmy), N, 9, R - L):
+            c.drawString(L, y - 1 * mm, t); y -= 4.3 * mm
+        y -= 1.5 * mm
     c.setFont(I, 8.5); c.drawString(L, y - 1 * mm, f"Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): {chf(o['stabz'])}")
     y = fuss(c, y - 6.5 * mm, p)
     if y < 110 * mm:  # viele Positionen: Zahlteil auf eine eigene Seite

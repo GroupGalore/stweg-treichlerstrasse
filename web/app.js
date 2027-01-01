@@ -209,6 +209,7 @@ function renderLetter() {
   $('letter').innerHTML = `<div class="addr">${esc(o.adr1)}<br>${esc(o.strasse)}<br>${esc(o.ort)}</div>` +
     `<h3>${prov ? 'Provisorische Berechnung, keine Rechnung' : 'Rechnung'}: Ausgaben und Erneuerungsfonds ${esc(p.per)}</h3>` +
     `<p class="note" style="margin:4px 0 14px">Periode ${esc(p.perText)} · ${esc(p.liegenschaft)}</p><table>${rows}</table>` +
+    (o.efVoraus ? `<p class="note" style="margin-top:12px">Vorauszahlung Erneuerungsfonds: ${chf(o.efVoraus.betrag)}, eingegangen am ${esc(dmy(o.efVoraus.datum))}. Sie wird ${+p.bis.slice(0, 4) + 1} mit den Einlagen verrechnet und ist im obigen Betrag nicht enthalten.</p>` : '') +
     (o.hinweis && isAdmin() ? `<p class="note" style="margin-top:12px"><b>Hinweis (nur für die Verwaltung sichtbar):</b> ${esc(o.hinweis)}</p>` : '') +
     `<div class="foot">${p.status === 'archiv' ? `Rechnung vom ${esc(dmy(p.reDatum))}` : `${esc(p.iban)}, ${esc(p.bankName)} · Zahlungszweck: Ausgaben/EF ${esc(p.per)} ${esc(o.kurz)}`}${o.stabz != null ? `<br>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): ${chf(o.stabz)}` : ''}</div>`;
   $('akonto').innerHTML = o.akontoNeu.length ? `<h3>Akontozahlungen ${esc(p.akNeuText)}</h3><div class="scroll"><table class="data"><thead><tr><th>Wohnung</th><th class="num">Hauswartung</th><th class="num">Heizung</th><th class="num">Total</th></tr></thead><tbody>` +

@@ -33,10 +33,10 @@ function form() {
     speichern('/api/admin/abrechnung', {buchungen: l}, 'Gespeichert.'); };
 }
 
-async function speichern(path, body, ok) {
+async function speichern(path, body, ok, method = 'POST') {
   if (S.busy) return; S.busy = true; sag('Wird gespeichert, die PDFs werden neu erstellt …');
   const p = cur();
-  try { const n = await api(path, {method: 'POST', body: {per: p.per, rev: p.rev || 0, ...body}});
+  try { const n = await api(path, {method, body: {per: p.per, rev: p.rev || 0, ...body}});
         edit = null; refreshPeriod(n); window.renderBuchhaltung(); sag(`${ok} Nach Wertquote verteilt: ${chf(n.totals.total)}.`); }
   catch (e) { sag(e.message || 'Speichern nicht möglich.', true); }
   S.busy = false;
@@ -57,7 +57,9 @@ function konten() {
      <div class="tools" style="margin-top:14px"><button class="btn primary" type="submit">Abschliessen</button></div>`
     : `<p>Definitiv, Rechnungsdatum ${esc(dmy(p.reDatum))}.</p><div class="tools"><button class="btn" type="submit">Wieder öffnen</button></div>`}</form></div>
   <div class="letter"><h3>Zahlungseingänge ${esc(p.per)}</h3><p class="note">${prov ? 'Bereits eingegangene Zahlungen werden beim Abschluss von der Rechnung abgezogen.' : 'Später eingehende Zahlungen ändern die Rechnung nicht mehr.'} Mehrere Zahlungen bitte zusammenzählen. Feld leeren löscht den Eintrag.</p>
-   ${p.owners.map(o => `<form class="zahl" data-o="${esc(o.id)}"><span>${esc(o.kurz)}<small class="note">${prov ? 'Hochrechnung' : 'Rechnung'} ${chf(o.betrag)}</small></span><input type="text" inputmode="decimal" aria-label="Bezahlter Betrag ${esc(o.kurz)}" placeholder="CHF" value="${esc(fmt(rg[o.id]?.betrag))}"><input type="date" aria-label="Zahlungsdatum ${esc(o.kurz)}" value="${esc(rg[o.id]?.datum || '')}"><button class="btn" type="submit">Speichern</button></form>`).join('')}</div></div>`;
+   ${p.owners.map(o => `<form class="zahl" data-o="${esc(o.id)}"><span>${esc(o.kurz)}<small class="note">${prov ? 'Hochrechnung' : 'Rechnung'} ${chf(o.betrag)}</small></span><input type="text" inputmode="decimal" aria-label="Bezahlter Betrag ${esc(o.kurz)}" placeholder="CHF" value="${esc(fmt(rg[o.id]?.betrag))}"><input type="date" aria-label="Zahlungsdatum ${esc(o.kurz)}" value="${esc(rg[o.id]?.datum || '')}"><button class="btn" type="submit">Speichern</button></form>`).join('')}
+   ${prov ? `<h3 style="margin-top:26px">Vorauszahlungen Erneuerungsfonds</h3><p class="note">Nur freiwillige Einzahlungen auf das Fondskonto. Sie werden auf der Abrechnung bestätigt und ${+p.bis.slice(0, 4) + 1} verrechnet; der Rechnungsbetrag ändert sich nicht. Sichtbar nur für dich und die jeweilige Person.</p>
+   ${p.owners.map(o => `<form class="zahl" data-v="${esc(o.id)}"><span>${esc(o.kurz)}</span><input type="text" inputmode="decimal" aria-label="Vorauszahlung ${esc(o.kurz)}" placeholder="CHF" value="${esc(fmt(o.efVoraus?.betrag))}"><input type="date" aria-label="Datum der Vorauszahlung ${esc(o.kurz)}" value="${esc(o.efVoraus?.datum || '')}"><button class="btn" type="submit">Speichern</button></form>`).join('')}` : ''}</div></div>`;
 }
 
 window.renderBuchhaltung = reset => {
@@ -96,6 +98,10 @@ $('buch').addEventListener('submit', async e => {
       : `${p.per} wieder öffnen? Die Eigentümer sehen die Abrechnung dann wieder als vorläufig. Bereits verschickte Rechnungen werden nicht zurückgezogen.`,
       () => speichern('/api/admin/abschluss', body, zu ? 'Abgeschlossen.' : 'Wieder geöffnet.'));
     $('buchConfirm').scrollIntoView({block: 'center'});
+  } else if (f.dataset.v) {
+    const [bet, dat] = f.querySelectorAll('input'), leer = !bet.value.trim();
+    if (!leer && !Number.isFinite(zahl(bet.value))) { sag('Vorauszahlung: bitte eine Zahl angeben.', true); return; }
+    speichern('/api/admin/vorauszahlung', {owner: f.dataset.v, betrag: leer ? 0 : zahl(bet.value), datum: dat.value}, `Vorauszahlung ${p.owners.find(o => o.id === f.dataset.v).kurz} gespeichert.`, 'PUT');
   } else if (f.dataset.o) {
     const [bet, dat] = f.querySelectorAll('input'), leer = !bet.value.trim();
     if (!leer && !Number.isFinite(zahl(bet.value))) { sag('Zahlung: bitte eine Zahl angeben.', true); return; }

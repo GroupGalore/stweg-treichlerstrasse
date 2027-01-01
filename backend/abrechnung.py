@@ -131,3 +131,10 @@ def pruefe_buchungen(doc, liste):
                     "besch": str(b.get("besch") or "").strip()[:400], "betrag": betrag, "einheit": einheit,
                     "status": "Erwartet" if b.get("status") == "Erwartet" else "Ist"})
     return out
+
+
+def voraus_text(p, o, chf, dmy):
+    """Bestaetigung einer Vorauszahlung in den Erneuerungsfonds (Rechnungs-PDF und E-Mail)."""
+    v = o["efVoraus"]
+    return (f"Vorauszahlung Erneuerungsfonds: {chf(v['betrag'])}, eingegangen am {dmy(v['datum'])}. "
+            f"Sie wird {int(p['bis'][:4]) + 1} mit den Einlagen verrechnet und ist im obigen Betrag nicht enthalten.")
