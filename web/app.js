@@ -147,20 +147,21 @@ function drawHouse() {
   const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
   const fh = (ground - bodyTop) / tot, x0 = m + 8, x1 = W - m - 8, half = (x1 - x0) / 2;
   let y = bodyTop, out = '';
-  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter></defs>`;
-  /* Dach: die beiden Hälften gehören zu den Atelier-Maisonetten im 4. OG darunter */
+  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><filter id="h-line" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><pattern id="h-tiles" x="${x0 - 10}" y="${m + 20}" width="20" height="24" patternUnits="userSpaceOnUse"><path d="M0 12H20M0 24H20M5 0V12M15 12V24" fill="none" stroke="var(--ink)" stroke-opacity=".2" stroke-width="1"/></pattern></defs>`;
+  /* Vorderansicht: man schaut auf die vordere Dachfläche. Jede Hälfte gehört zur Atelier-Maisonette im 4. OG darunter */
+  const eave = bodyTop + 2, flatY = m + 20, tipL = x0 - 10, tipR = x1 + 10;
   /* Umriss einer Maisonette: Wohnung plus Dachhälfte darüber, als eine Fläche mit einem Rahmen */
-  const eave = bodyTop + 2, slope = (eave - m) / (W / 2 - (x0 - 10));
-  /* flaches Dach oben: Dachterrasse */
-  const flatY = m + (eave - m) * .25, flatHalf = W / 2 - (x0 - 10) - (eave - flatY) / slope;
   const maisonette = (i, ux, uy, uw, uh) => {
-    const inner = i === 0 ? ux + uw : ux, outer = i === 0 ? ux : ux + uw, tip = i === 0 ? x0 - 10 : x1 + 10;
-    const knee = i === 0 ? W / 2 - flatHalf : W / 2 + flatHalf;
-    if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tip} ${eave} L${knee} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
-    /* links: Dachterrasse als Balken über das ganze flache Dach, gehört zur linken Wohnung */
-    const tT = flatY - 14, tB = flatY - 4, xe = W / 2 + flatHalf;
-    return `M${outer} ${uy + uh} L${outer} ${eave} L${tip} ${eave} L${knee} ${flatY} L${knee} ${tT} L${xe} ${tT} L${xe} ${tB} L${inner} ${tB} L${inner} ${uy + uh} Z`;
+    const inner = i === 0 ? ux + uw : ux, outer = i === 0 ? ux : ux + uw;
+    if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tipR} ${eave} L${tipR} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
+    /* links: Dachterrasse als Balken über das ganze Dach, gehört zur linken Wohnung */
+    return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${inner} ${flatY - 7} L${inner} ${uy + uh} Z`;
   };
+  /* Ziegelreihen und Traufe */
+  const roofFace = (i, ux, uw) => { const a = i === 0 ? tipL : ux, b = i === 0 ? ux + uw : tipR;
+    return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
+      `<path d="M${a} ${eave} H${b}${i === 0 ? ` M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>`; };
+  out += `<rect x="${tipL + 5}" y="${flatY}" width="${tipR - tipL - 10}" height="${eave - flatY}" fill="var(--rule)"/>`;
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
     const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
@@ -178,7 +179,7 @@ function drawHouse() {
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
     const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = uy + uh / 2 - (lines.length - 1) * lh / 2 + 4;
     out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}">${f.k === '4'
-        ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>`
+        ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>${roofFace(i, ux, uw)}`
         : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>`}` +
       lines.map(([t, fs, fw, it], i) => `<text x="${cx}" y="${top + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="${fw}"${it ? ' font-style="italic"' : ''} fill="${ink}" style="stroke:${stroke}">${esc(t)}</text>`).join('') + `</g>`;
   }); y += h; });
