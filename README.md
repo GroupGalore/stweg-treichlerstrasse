@@ -105,12 +105,17 @@ Statt der Variablen unten kann man die vier Werte auch in die Datei `infra/deplo
 
 ---
 
-## Monatlich
+## Laufende Buchhaltung
 
-1. Kontoauszug (CSV) und neue Rechnungen an Claude geben → Claude führt die Excel-Abrechnung nach.
-2. Claude erzeugt das Datenpaket mit
-   `tools/export_data.py` (JSON) und `tools/make_pdfs.py` (PDF je Eigentümer).
-3. Im Portal unter **Daten hochladen** die Dateien hochladen. Fertig – Änderungen sind sofort sichtbar.
+Die Abrechnung wird im Portal geführt: **Verwaltung → Buchungen und Abschluss**. Die Excel-Datei braucht es nicht mehr.
+
+1. Rechnungen und Gutschriften als Buchung erfassen, Kontostände und Zahlungseingänge nachführen.
+   Nach jedem Speichern rechnet `backend/abrechnung.py` die Verteilung neu, und `backend/rechnung_pdf.py` erstellt die PDFs.
+2. **Abschliessen** macht die Periode definitiv: Die PDFs werden zu Rechnungen mit QR-Zahlteil, bereits erfasste Zahlungen werden abgezogen.
+3. Versand wie bisher unter **Versand und Zahlungen**.
+
+Vor jeder Änderung wird der alte Stand unter `data/sicherung/<Periode>/` im Daten-Bucket abgelegt.
+Der Upload von Datenpaketen bleibt für Archiv und Sonderfälle; eine `period`-Datei ersetzt die ganze Periode.
 
 Dateinamen im Datenpaket: `period-<Periode>.json`, `payments-<Periode>.json`, `mieter.json`, `contacts.json` (Versandadressen),
 `rg-<Periode>-<Eigentümer-ID>.pdf` (z. B. `rg-II-2026-E1.pdf`).

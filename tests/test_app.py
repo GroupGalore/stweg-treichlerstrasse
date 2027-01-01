@@ -342,3 +342,86 @@ def test_upload_rg_mit_name(env):
     app, _ = env
     r = call(app, "POST", "/api/admin/upload-url", ["verwaltung"], email="v@example.ch", body={"name": "rg-II-2026-E3_Jacksch_Stefanie.pdf"})[1]
     assert r["key"] == "pdf/II-2026/E3.pdf"
+
+
+# ---------------- Buchhaltung im Portal
+def _buch_periode(app):
+    """Erfundene Periode: zwei Eigentuemer, drei Wohnungen."""
+    import abrechnung
+    def owner(i, kurz, units):
+        return {"id": i, "kurz": kurz, "adr1": f"Frau {kurz.split(', ')[1]} {kurz.split(',')[0]}", "strasse": "Musterweg 3a", "ort": "8000 Zürich",
+                "einheiten": [u[0] for u in units], "wq": sum(u[1] for u in units),
+                "lines": {"units": [{"nr": n, "lang": f"Wohnung {n}", "wq": w, "anteil": 0} for n, w in units], "direkt": [],
+                          "akonto": [{"kurz": f"W{n}", "monate": 6, "mt": 30, "betrag": -180.0} for n, w in units]},
+                "akontoNeu": [{"nr": n, "kurz": f"W{n}", "lang": f"Wohnung {n}", "monate": 6, "hw": 30, "hz": 0, "ausgl": 0, "total": 180.0} for n, w in units]}
+    kat = lambda nr, name, typ, st=None: {"nr": nr, "name": name, "typ": typ, "stabz": st, "vgl": 0}
+    buch = lambda k, t, b, e=None, s="Ist": {"datum": "2026-08-01", "kat": k, "typ": t, "kred": "Firma", "besch": "x", "betrag": b, "einheit": e, "status": s}
+    p = dict(SAMPLE, status="vorläufig", stand="2026-12-20", rundung="Ja", gemeinschaft="STWEG Beispiel", liegenschaft="Beispiel 1",
+             iban="CH93 0076 2011 6238 5295 7", bank={"bk": 1, "bkDatum": "2026-12-01", "ef": 2, "efDatum": "2026-12-01"},
+             totals={"ef": 5000.0}, kategorien=[kat(1, "Strom", "Ausgabe", "Ja"), kat(2, "Wasser", "Ausgabe", "Nein"), kat(20, "Wärme", "Info"),
+                                                kat(30, "Münzen", "Minderung"), kat(40, "Direkt", "Direkt"), kat(60, "EF", "Erneuerungsfonds")],
+             einheiten=[{"nr": n, "kurz": f"W{n}", "lang": f"Wohnung {n}", "wq": w, "owner": o} for n, w, o in ((1, .5, "E1"), (2, .3, "E2"), (3, .2, "E2"))],
+             owners=[owner("E1", "Muster, Anna", [(1, .5)]), owner("E2", "Beispiel, Bea", [(2, .3), (3, .2)])],
+             buchungen=[buch(1, "Ausgabe", 1000), buch(2, "Ausgabe", 200), buch(20, "Info", 900), buch(30, "Minderung", 100), buch(40, "Direkt", 50.03, 3)])
+    p = abrechnung.berechne(p)
+    app.put_json("data/periods/II-2026.json", p)
+    return p
+
+
+def test_buchhaltung_rechnen_und_speichern(env):
+    app, _ = env
+    p = _buch_periode(app)
+    assert p["totals"]["total"] == 6100 and p["totals"]["stabz"] == 5900 and p["totals"]["infoIst"] == 900
+    e2 = p["owners"][1]
+    assert e2["anteil"] == 3050 and e2["direkt"] == 50.03 and e2["total"] == 2740.03 and e2["betrag"] == 2740.05
+    neu = p["buchungen"] + [{"datum": "2026-12-31", "kat": 1, "typ": "Info", "kred": "Werk", "besch": "", "betrag": 300, "status": "Erwartet"}]
+    body = {"per": "II-2026", "rev": 0, "buchungen": neu}
+    for rolle in ("eigentuemer", "mieter"):
+        for m, pfad in (("POST", "abrechnung"), ("POST", "abschluss"), ("PUT", "zahlung")):
+            assert call(app, m, "/api/admin/" + pfad, [rolle], owner="E1", body=body)[0] == 403
+    s, n = call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body=body)
+    assert s == 200 and n["rev"] == 1 and n["buchungen"][-1]["typ"] == "Ausgabe"      # Typ kommt aus der Kategorie
+    assert n["totals"]["total"] == 6400 and n["totals"]["totalErw"] == 300 and n["pdfs"] == ["E1", "E2"]
+    assert app.pdf_for("II-2026", "E2").startswith(b"%PDF")
+    assert call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body=body)[0] == 409    # alte Version
+    for falsch in ({"kat": 99}, {"kat": 40}, {"betrag": "abc"}, {"betrag": 0}, {"betrag": float("nan")}, {"datum": "2026-02-31"}, {"kred": ""}):
+        b = dict(body, rev=1, buchungen=[dict(neu[0], **falsch)])
+        assert call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body=b)[0] == 400, falsch
+    bank = {"bk": 21064.3, "bkDatum": "2026-12-31", "ef": 68711.2, "efDatum": "2026-12-20"}
+    assert call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body=dict(body, rev=1, bank=bank))[1]["bank"] == bank
+
+
+def test_buchhaltung_schutz_bei_abweichung(env):
+    app, _ = env
+    p = _buch_periode(app)
+    p["totals"]["total"] += 1
+    app.put_json("data/periods/II-2026.json", p)
+    s, b = call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body={"per": "II-2026", "buchungen": p["buchungen"]})
+    assert s == 409 and "nichts geändert" in b["error"]
+
+
+def test_abschluss_mit_zahlung(env):
+    app, _ = env
+    p = _buch_periode(app)
+    z = lambda **k: call(app, "PUT", "/api/admin/zahlung", ["verwaltung"], body=dict({"per": "II-2026", "owner": "E2", "betrag": 2000, "datum": "2026-12-18"}, **k))
+    assert z()[1]["rg"]["E2"]["betrag"] == 2000 and z(owner="E9")[0] == 400 and z(datum="")[0] == 400
+    ab = lambda **k: call(app, "POST", "/api/admin/abschluss", ["verwaltung"], body=dict({"per": "II-2026", "reDatum": "2027-01-15", "frist": 30}, **k))
+    assert ab(rev=0, frist=0)[0] == 400
+    s, n = ab(rev=0)
+    assert s == 200 and n["status"] == "definitiv" and n["stand"] is None
+    html = call(app, "POST", "/api/admin/preview", ["verwaltung"], body={"per": "II-2026", "owner": "E2"})[1]["html"]
+    assert "Bereits bezahlt (18.12.2026)" in html and "CHF 740.05" in html and "Zahlbar bis 14.02.2027" in html
+    see = lambda o: {x["id"]: x.get("bezahlt") for x in call(app, "GET", "/api/periods", ["eigentuemer"], owner=o)[1]["periods"][0]["owners"]}
+    assert see("E1") == {"E1": None, "E2": None} and see("E2")["E2"]["betrag"] == 2000   # Zahlungen sieht nur der Eigentuemer selbst
+    assert call(app, "POST", "/api/admin/abrechnung", ["verwaltung"], body={"per": "II-2026", "rev": 1, "buchungen": p["buchungen"]})[0] == 409
+    s, n = ab(rev=1, aktion="oeffnen")
+    assert n["status"] == "vorläufig" and "bezahlt" not in n["owners"][1]
+
+
+def test_qr_rechnung_inhalt(env):
+    import rechnung_pdf as r
+    o = {"adr1": "Frau Anna Muster", "strasse": "Musterweg 3a", "ort": "8000 Zürich"}
+    assert r.adresse(o) == ("Anna Muster", "Musterweg", "3a", "8000", "Zürich")
+    z = r.qr_daten("CH93 0076 2011 6238 5295 7", 1234.5, r.adresse(o), "Akonto 01.01. – 30.06.2027").split("\r\n")
+    assert len(z) == 31 and z[:4] == ["SPC", "0200", "1", "CH9300762011623852957"] and z[18:20] == ["1234.50", "CHF"]
+    assert z[20:27] == ["S", "Anna Muster", "Musterweg", "3a", "8000", "Zürich", "CH"] and z[27:] == ["NON", "", "Akonto 01.01. - 30.06.2027", "EPD"]

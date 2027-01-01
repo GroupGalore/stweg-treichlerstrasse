@@ -125,7 +125,7 @@ function renderTabs() {
   const keys = Object.keys(S.periods).sort((a, b) => (S.periods[a].von < S.periods[b].von ? 1 : -1));
   $('tabs').innerHTML = keys.map(k => `<button type="button" data-p="${esc(k)}" aria-pressed="${k === S.per}">${esc(k)}${S.periods[k].status === 'vorläufig' ? ' · vorläufig' : S.periods[k].status === 'archiv' ? ' · Archiv' : ''}</button>`).join('');
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? '' : S.me.owner; renderAll(); if (S.view === 'verwaltung') renderAdmin(); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.per = b.dataset.p; if (!ownerOf(S.owner)) S.owner = isAdmin() ? '' : S.me.owner; renderAll(); if (S.view === 'verwaltung') { renderAdmin(); window.renderBuchhaltung?.(true); } });
 function renderHead() {
   const p = cur(), t = p.totals, prov = p.status === 'vorläufig', arch = p.status === 'archiv';
   $('title').textContent = `${p.per}: ${chf(t.total)} ${prov ? 'werden voraussichtlich' : 'wurden'} nach Wertquote verteilt`;
@@ -203,7 +203,9 @@ function renderLetter() {
   rows += L.akonto.map(a => `<tr><td colspan="2">${a.text ? esc(a.text) : `./. Akonto Hauswartung ${esc(a.kurz)} (${esc(a.monate)} × ${chf(a.mt)}, vom ${esc(p.akVorDatum)})`}</td><td class="num">${chf(a.betrag)}</td></tr>`).join('');
   rows += `<tr class="sum"><td colspan="2">Total</td><td class="num">${chf(o.total)}</td></tr>`;
   if (Math.abs(rund) >= .005) rows += `<tr><td colspan="2">Rundung</td><td class="num">${chf(rund)}</td></tr>`;
-  rows += `<tr class="pay"><td colspan="2">${prov ? 'Hochrechnung' : p.status === 'archiv' ? 'In Rechnung gestellt' : 'Zu bezahlen'}</td><td class="num">${chf(o.betrag)}</td></tr>`;
+  const bez = prov ? null : o.bezahlt, offen = +(o.betrag - (bez?.betrag || 0)).toFixed(2);
+  if (bez) rows += `<tr><td colspan="2">Bereits bezahlt (${esc(dmy(bez.datum))})</td><td class="num">${chf(-bez.betrag)}</td></tr>`;
+  rows += `<tr class="pay"><td colspan="2">${offen < 0 ? 'Guthaben' : prov ? 'Hochrechnung' : p.status === 'archiv' ? 'In Rechnung gestellt' : 'Zu bezahlen'}</td><td class="num">${chf(Math.abs(offen))}</td></tr>`;
   $('letter').innerHTML = `<div class="addr">${esc(o.adr1)}<br>${esc(o.strasse)}<br>${esc(o.ort)}</div>` +
     `<h3>${prov ? 'Provisorische Berechnung, keine Rechnung' : 'Rechnung'}: Ausgaben und Erneuerungsfonds ${esc(p.per)}</h3>` +
     `<p class="note" style="margin:4px 0 14px">Periode ${esc(p.perText)} · ${esc(p.liegenschaft)}</p><table>${rows}</table>` +
@@ -248,7 +250,7 @@ function renderDist() {
   $('distNote').textContent = p.totals.stabz != null ? `Davon steuerlich abzugsfähig gesamt ${chf(p.totals.stabz)} (Wasser und Finanzkosten ausgenommen).` : p.status === 'archiv' ? 'Beträge wie damals in Rechnung gestellt.' : '';
   $('bookSum').textContent = `Alle Belege der Periode (${p.buchungen.length})`;
   $('book').innerHTML = `<thead><tr><th>Datum</th><th>Kreditor</th><th>Beschreibung</th><th class="num">Betrag</th><th>Status</th></tr></thead><tbody>` +
-    p.buchungen.map((b, i) => [b, i]).sort((x, y) => (y[0].datum || '').localeCompare(x[0].datum || '') || x[1] - y[1]).map(([b]) => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? '<span class="state open">erwartet</span>' : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
+    p.buchungen.map((b, i) => [b, i]).sort((x, y) => (y[0].datum || '').localeCompare(x[0].datum || '') || x[1] - y[1]).map(([b]) => `<tr><td>${esc(dmy(b.datum))}</td><td>${esc(b.kred)}</td><td>${esc(b.besch)}${b.typ === 'Minderung' ? ' (Abzug)' : b.typ === 'Info' ? ' (nur Info)' : b.typ === 'Direkt' ? ' (direkt)' : b.typ === 'Erneuerungsfonds' ? ' (aus Erneuerungsfonds)' : ''}</td><td class="num">${chf(b.betrag)}</td><td>${b.status === 'Erwartet' ? `<span class="state open">${p.status === 'definitiv' ? 'noch nicht bezahlt' : 'erwartet'}</span>` : 'bezahlt'}</td></tr>`).join('') + '</tbody>';
   $('foot').textContent = `Abrechnung STWEG Treichlerstrasse 2, Periode ${p.per}, nachgeführt am ${dmy(p.updated)} durch die Verwaltung.`;
 }
 function pickOwner(id) { if (!isAdmin() && !id) id = S.me.owner; if (id && !ownerOf(id)) return; S.owner = id || ''; renderOwners(); renderLetter(); renderDist(); drawHouse(); }
@@ -272,7 +274,7 @@ function renderHaus() {
 /* ---------------- Verwaltung ---------------- */
 async function loadAdmin() {
   $('sendMsg').textContent = 'Wird geladen …';
-  try { S.admin = await api('/api/admin/state'); $('sendMsg').textContent = ''; renderAdmin(); renderUsers(); renderNewsAdm(); }
+  try { S.admin = await api('/api/admin/state'); $('sendMsg').textContent = ''; renderAdmin(); window.renderBuchhaltung?.(); renderUsers(); renderNewsAdm(); }
   catch (e) { if (e.status !== 401) say(e.message || 'Laden nicht möglich.', true); }
 }
 function say(t, err) { $('sendMsg').textContent = t; $('sendMsg').className = 'msg' + (err ? ' err' : ''); }
@@ -285,7 +287,7 @@ function renderAdmin() {
   $('allBtn').textContent = `Alle senden (${p.owners.filter(o => C[o.id]?.email).length})`;
   $('adm').innerHTML = `<thead><tr><th>Eigentümer</th><th>E-Mail</th><th>Anrede im Mail</th><th class="num">Betrag</th><th>Zahlung</th><th>Versand</th><th></th></tr></thead><tbody>` +
     p.owners.map(o => { const c = C[o.id] || {}, r = pay.rg?.[o.id], diff = r ? o.betrag - r.betrag : null, ls = lastSent(o.id);
-      const st = p.status !== 'definitiv' ? '<span class="note">–</span>' : !r ? '<span class="state open">offen</span>' : Math.abs(diff) <= .5 ? `<span class="state ok">bezahlt ${esc(dmy(r.datum))}</span>` : `<span class="state bad">${diff > 0 ? 'Teilzahlung' : 'Überzahlung'} ${esc(chf(r.betrag))}</span>`;
+      const st = p.status !== 'definitiv' ? (r ? `<span class="state ok">${esc(chf(r.betrag))} am ${esc(dmy(r.datum))}</span>` : '<span class="note">–</span>') : !r ? '<span class="state open">offen</span>' : Math.abs(diff) <= .5 ? `<span class="state ok">bezahlt ${esc(dmy(r.datum))}</span>` : `<span class="state bad">${diff > 0 ? 'Teilzahlung' : 'Überzahlung'} ${esc(chf(r.betrag))}</span>`;
       return `<tr><td>${esc(o.kurz)}${(p.pdfs || []).includes(o.id) ? '<br><span class="note">mit PDF</span>' : ''}</td><td><input type="email" multiple id="em-${esc(o.id)}" value="${esc(c.email || '')}" placeholder="name@beispiel.ch, zweite@…" autocomplete="off"></td>` +
         `<td><input type="text" id="an-${esc(o.id)}" value="${esc(c.anrede || '')}" placeholder="Guten Tag ${esc(o.adr1)}"></td><td class="num">${chf(o.betrag)}</td><td>${st}</td>` +
         `<td>${ls ? `<span class="state ok">gesendet ${esc(dmy(ls))}</span>` : '<span class="note">noch nicht</span>'}</td>` +
@@ -406,7 +408,7 @@ async function start() {
     else if (e.status !== 401) $('sub').textContent = 'Die Daten konnten nicht geladen werden. Bitte später erneut versuchen.';
   }
 }
-window.PORTAL = {$, esc, chf, pct, dmy, api, isAdmin, isOwner};
+window.PORTAL = {$, esc, chf, pct, dmy, api, isAdmin, isOwner, S, cur, askConfirm, refreshPeriod: p => { S.periods[p.per] = p; renderAll(); renderAdmin(); }};
 if (!CFG.apiUrl || !CFG.clientId) { $('sub').textContent = 'Konfiguration fehlt (config.js).'; }
 else refresh().then(ok => ok ? start() : showLogin());
 }

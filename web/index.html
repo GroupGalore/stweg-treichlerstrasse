@@ -129,6 +129,16 @@
 
 <!-- Verwaltung -->
 <main id="vAdm" hidden>
+ <section class="band" id="buch">
+  <div class="wrap">
+   <div class="sect-h"><h2>Buchungen und Abschluss</h2><span class="note" id="buchPer"></span></div>
+   <div class="msg" id="buchMsg" role="status"></div>
+   <div id="buchForm"></div>
+   <div id="buchConfirm"></div>
+   <div class="scroll" style="margin-top:16px"><table class="data stack" id="buchTab"></table></div>
+   <div id="buchKonten" style="margin-top:clamp(24px,3vw,40px)"></div>
+  </div>
+ </section>
  <section class="band admin">
   <div class="wrap">
    <div class="sect-h"><h2>Versand und Zahlungen</h2><span class="note" id="admPer"></span></div>
@@ -170,7 +180,7 @@
   <div class="wrap grid2">
    <div>
     <div class="sect-h"><h2>Daten hochladen</h2></div>
-    <p class="note">Monatliches Datenpaket: <code>period-II-2026.json</code>, <code>payments-II-2026.json</code>, <code>mieter.json</code>, <code>contacts.json</code> und PDFs wie <code>rg-II-2026-E1.pdf</code>. Mehrere Dateien auf einmal auswählen.</p>
+    <p class="note">Nur noch für Archiv und Sonderfälle: Buchungen erfasst du oben. Eine hochgeladene <code>period</code>-Datei ersetzt die ganze Periode samt deinen Buchungen. Erkannt werden: <code>period-II-2026.json</code>, <code>payments-II-2026.json</code>, <code>mieter.json</code>, <code>contacts.json</code> und PDFs wie <code>rg-II-2026-E1.pdf</code>. Mehrere Dateien auf einmal auswählen.</p>
     <input type="file" id="files" multiple accept=".json,.pdf">
     <div class="tools" style="margin-top:12px"><button class="btn primary" id="uploadBtn">Hochladen</button></div>
     <ul class="note" id="uploadLog"></ul>
@@ -196,6 +206,7 @@
 </div>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="buchhaltung.js"></script>
 <script src="projekte.js"></script>
 <script src="versammlungen.js"></script>
 <div id="bildOverlay" class="bild-ov" hidden role="dialog" aria-modal="true" aria-label="Ganzes Bild"><figure><img alt=""><figcaption></figcaption></figure></div>

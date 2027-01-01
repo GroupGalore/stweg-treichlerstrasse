@@ -6,6 +6,7 @@ Daten liegen als JSON/PDF im privaten Bucket DATA_BUCKET:
 
   data/periods/<Periode>.json    Abrechnung einer Periode (Gesamtuebersicht)
   data/payments/<Periode>.json   Zahlungseingaenge (nur Verwaltung)
+  data/sicherung/<Periode>/      Stand der Abrechnung vor jeder Aenderung im Portal
   data/contacts.json             Versandadressen + Anrede je Eigentuemer (nur Verwaltung)
   data/mieter.json               Haus-Infos fuer alle
   data/sendlog.json              Versandprotokoll (nur Verwaltung)
@@ -30,6 +31,8 @@ from email.utils import formataddr
 import boto3
 from botocore.config import Config
 from botocore.exceptions import ClientError
+
+import abrechnung
 
 BUCKET = os.environ.get("DATA_BUCKET", "")
 POOL = os.environ.get("USER_POOL_ID", "")
@@ -194,7 +197,11 @@ def build_mail(p, o, contact, with_akonto):
     rows.append(tr("Total", chf(o["total"])))
     if abs(rund) >= 0.005:
         rows.append(tr("Rundung", chf(rund)))
-    rows.append(tr("Hochrechnung" if prov else "Zu bezahlen", chf(o["betrag"]), True))
+    bez = None if prov else o.get("bezahlt")
+    offen = round(o["betrag"] - (bez["betrag"] if bez else 0), 2)
+    if bez:
+        rows.append(tr(f"Bereits bezahlt ({dmy(bez['datum'])})", chf(-bez["betrag"])))
+    rows.append(tr("Hochrechnung" if prov else "Guthaben" if offen < 0 else "Zu bezahlen", chf(abs(offen)), True))
     b = [f"<p>{e(anrede)},</p>"]
     if prov:
         b.append(f"<p>Anbei die provisorische Berechnung der Ausgaben und des Erneuerungsfonds für die Periode "
@@ -203,7 +210,7 @@ def build_mail(p, o, contact, with_akonto):
     else:
         b.append(f"<p>Anbei die Abrechnung der Ausgaben und des Erneuerungsfonds für die Periode {e(p['perText'])}.</p>")
     b.append("<table cellpadding=\"4\"><tr><th align=\"left\">Position</th><th align=\"right\">Betrag</th></tr>" + "".join(rows) + "</table>")
-    if not prov:
+    if not prov and offen > 0:
         b.append(f"<p>{'Zahlbar bis ' + e(dmy(due)) + ' auf' if due else 'Zu überweisen auf'}: {e(p['iban'])}, {e(p['bankName'])}<br>"
                  f"Zahlungszweck: Ausgaben/EF {e(p['per'])} {e(o['kurz'])}</p>")
     b.append(f"<p>Davon steuerlich abzugsfähig (gemäss Auskunft Treuhänder): {e(chf(o['stabz']))}</p>")
@@ -771,6 +778,81 @@ def meeting_sort(lst):
     return kommend + rest
 
 
+# ------------------------------------------------------------------ Buchhaltung (nur Verwaltung)
+def bearbeitbar(b, status):
+    """Laedt die Periode zum Aendern; prueft Status, Version und ob die Berechnung den Bestand trifft."""
+    p = period(b.get("per"))
+    if p.get("status") != status:
+        raise HttpError(409, "Diese Abrechnung ist archiviert und lässt sich nicht ändern" if p.get("status") == "archiv" else
+                        "Diese Abrechnung ist definitiv abgeschlossen. Bitte zuerst wieder öffnen." if p.get("status") == "definitiv" else
+                        "Diese Abrechnung ist nicht abgeschlossen")
+    if int(b.get("rev") or 0) != int(p.get("rev") or 0):
+        raise HttpError(409, "Die Abrechnung wurde inzwischen an anderer Stelle geändert. Bitte die Seite neu laden.")
+    diff = abrechnung.abweichungen(p)
+    if diff:
+        raise HttpError(409, "Die gespeicherten Beträge stimmen nicht mit den Buchungen überein (" + ", ".join(diff) +
+                        "). Zur Sicherheit wurde nichts geändert.")
+    return p
+
+
+def speichere_periode(alt, neu):
+    """Erstellt zuerst alle PDF, sichert den alten Stand und schreibt dann Abrechnung und PDF."""
+    import rechnung_pdf  # erst hier laden, damit die uebrigen Anfragen schnell bleiben
+    neu["rev"] = int(alt.get("rev") or 0) + 1
+    neu["updated"] = now_ch().date().isoformat()
+    pdfs = {o["id"]: rechnung_pdf.erstelle(neu, o) for o in neu["owners"]}
+    per = neu["per"]
+    put_json(f"data/sicherung/{per}/{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}-{alt.get('rev') or 0}.json", alt)
+    put_json(f"data/periods/{per}.json", neu)
+    for oid, data in pdfs.items():
+        s3().put_object(Bucket=BUCKET, Key=f"pdf/{per}/{oid}.pdf", Body=data, ContentType="application/pdf")
+    neu["pdfs"] = sorted(pdfs)
+    return neu
+
+
+def buchhaltung(method, path, b):
+    if method == "POST" and path == "/api/admin/abrechnung":
+        alt = bearbeitbar(b, "vorläufig")
+        neu = dict(alt, buchungen=abrechnung.pruefe_buchungen(alt, b.get("buchungen")))
+        if b.get("bank") is not None:
+            k = b["bank"]
+            neu["bank"] = {"bk": abrechnung.zahl(k.get("bk"), "Betriebskonto"), "bkDatum": abrechnung.datum(k.get("bkDatum"), "Betriebskonto"),
+                           "ef": abrechnung.zahl(k.get("ef"), "Erneuerungsfonds"), "efDatum": abrechnung.datum(k.get("efDatum"), "Erneuerungsfonds")}
+        neu["stand"] = now_ch().date().isoformat()
+        return speichere_periode(alt, abrechnung.berechne(neu))
+
+    if method == "POST" and path == "/api/admin/abschluss":
+        if b.get("aktion") == "oeffnen":
+            alt = bearbeitbar(b, "definitiv")
+            neu = dict(alt, status="vorläufig", stand=now_ch().date().isoformat())
+            neu["owners"] = [{k: v for k, v in o.items() if k != "bezahlt"} for o in alt["owners"]]
+        else:
+            alt = bearbeitbar(b, "vorläufig")
+            frist = int(abrechnung.zahl(b.get("frist"), "Zahlungsfrist"))
+            if not 1 <= frist <= 365:
+                raise HttpError(400, "Zahlungsfrist: bitte 1 bis 365 Tage angeben")
+            neu = dict(alt, status="definitiv", stand=None, reDatum=abrechnung.datum(b.get("reDatum"), "Rechnungsdatum"), frist=frist)
+            rg = get_json(f"data/payments/{alt['per']}.json", {}).get("rg", {})
+            neu["owners"] = [dict(o, bezahlt=rg[o["id"]]) if rg.get(o["id"]) else dict(o) for o in alt["owners"]]
+        return speichere_periode(alt, abrechnung.berechne(neu))
+
+    if method == "PUT" and path == "/api/admin/zahlung":
+        p = period(b.get("per"))
+        if p.get("status") == "archiv" or b.get("owner") not in {o["id"] for o in p["owners"]}:
+            raise HttpError(400, "Eigentümer oder Periode ungültig")
+        pay = get_json(f"data/payments/{p['per']}.json", {"rg": {}, "ak": {}})
+        betrag = abrechnung.zahl(b.get("betrag") or 0)
+        if betrag < 0:
+            raise HttpError(400, "Der Betrag darf nicht negativ sein")
+        if betrag:
+            pay.setdefault("rg", {})[b["owner"]] = {"betrag": betrag, "datum": abrechnung.datum(b.get("datum"))}
+        else:
+            pay.setdefault("rg", {}).pop(b["owner"], None)
+        put_json(f"data/payments/{p['per']}.json", pay)
+        return pay
+    return None
+
+
 # ------------------------------------------------------------------ routes
 def route(method, path, event):
     user = who(event)
@@ -789,6 +871,8 @@ def route(method, path, event):
             if not admin:
                 for o in d.get("owners", []):
                     o.pop("hinweis", None)
+                    if o["id"] != user["owner"]:
+                        o.pop("bezahlt", None)
             d["pdfs"] = [o["id"] for o in d.get("owners", []) if (admin or o["id"] == user["owner"]) and exists(f"pdf/{d['per']}/{o['id']}.pdf")]
         return {"periods": docs, "owner": user["owner"]}
 
@@ -956,6 +1040,13 @@ def route(method, path, event):
         raise HttpError(404, "Unbekannte Adresse")
     need(user, "verwaltung")
     b = body_of(event) if method in ("POST", "PUT", "DELETE") else {}
+
+    try:
+        r = buchhaltung(method, path, b)
+    except abrechnung.Fehler as err:
+        raise HttpError(400, str(err))
+    if r is not None:
+        return r
 
     if method == "GET" and path == "/api/admin/state":
         pays = {}

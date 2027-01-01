@@ -198,3 +198,10 @@ ol.trakt .note p{margin:4px 0}
 .proto-text ul,.proto-text ol{margin:4px 0 8px;padding-left:1.3em}
 .proto-text li{margin:2px 0}
 .vers .grid2 h3{margin-top:22px}.vers .grid2 h3:first-child{margin-top:0}
+
+/* Buchhaltung */
+#buch{scroll-margin-top:12px}
+#buchMsg{margin:0 0 12px}
+.zahl{display:grid;grid-template-columns:minmax(0,1.5fr) 7.5em 10em auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+.zahl small{display:block}
+@media(max-width:1100px){.zahl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.zahl span{grid-column:1/-1}.zahl .btn{grid-column:1/-1}}

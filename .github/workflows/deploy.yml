@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install "moto[s3,cognitoidp]" pytest boto3 cfn-lint
+      - run: pip install "moto[s3,cognitoidp]" pytest boto3 cfn-lint -r backend/requirements.txt
       - run: python -m pytest -q tests
       - run: cfn-lint infra/template.yaml infra/bootstrap.yaml
 
@@ -146,7 +146,7 @@ jobs:
           out() { aws cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
           printf "window.APP_CONFIG={region:'%s',clientId:'%s',apiUrl:'%s'};\n" "$REGION" "$(out UserPoolClientId)" "$(out ApiUrl)" > web/config.js
           V=$(echo "$GITHUB_SHA" | cut -c1-8)
-          sed -i -E "s#(src|href)=\"(config|app|projekte|versammlungen)\.js\"#\1=\"\2.js?v=$V\"#g; s#href=\"style\.css\"#href=\"style.css?v=$V\"#" web/index.html
+          sed -i -E "s#(src|href)=\"(config|app|buchhaltung|projekte|versammlungen)\.js\"#\1=\"\2.js?v=$V\"#g; s#href=\"style\.css\"#href=\"style.css?v=$V\"#" web/index.html
           grep -c "?v=$V" web/index.html
           aws s3 sync web/ "s3://$(out SiteBucket)/" --delete --cache-control "no-cache"
           aws cloudfront create-invalidation --distribution-id "$(out DistributionId)" --paths "/*" > /dev/null
