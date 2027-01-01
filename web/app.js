@@ -161,7 +161,7 @@ function drawHouse() {
   const skH = narrow ? 30 : 40, skY = flatY + 10, lukH = narrow ? 58 : 70;
   const roofFace = (i, ux, uw, yb) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
     const ww = narrow ? 30 : 48, bh = lukH * .69, gh = lukH * .31, wy = yb - bh;
-    const fenster = (i === 0 ? [ux + uw * .24, ux + uw * .76] : [x0 + half + stairW / 2, ux + uw / 2]).map(c => { const l = c - ww / 2;
+    const fenster = (i === 0 ? [ux + uw * .46, ux + uw - ww / 2 - 9] : [ux + ww / 2 + 9, ux + uw * .54]).map(c => { const l = c - ww / 2;
       return `<g filter="url(#h-line)" pointer-events="none" stroke="var(--ink)" stroke-linejoin="round"><rect x="${l}" y="${wy}" width="${ww}" height="${bh}" fill="var(--rule)" stroke-width="1.4"/>` +
         `<path d="M${l - 5} ${wy} L${c} ${wy - gh} L${l + ww + 5} ${wy} Z" fill="var(--rule)" stroke-width="1.6"/><path d="M${l + 5} ${wy - 4} L${c} ${wy - gh + 6} L${l + ww - 5} ${wy - 4} Z" fill="none" stroke-width=".8"/>` +
         `<rect x="${l + 6}" y="${wy + 6}" width="${ww - 12}" height="${bh - 10}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke-width="1"/><path d="M${c} ${wy + 6} V${yb - 4} M${l + 6} ${wy + 6 + (bh - 10) * .3} H${l + ww - 6}" fill="none" stroke-width="1"/></g>`; }).join('');
