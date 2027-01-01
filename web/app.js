@@ -157,10 +157,14 @@ function drawHouse() {
     /* links: Dachterrasse als Balken über das ganze Dach, gehört zur linken Wohnung */
     return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${inner} ${flatY - 7} L${inner} ${uy + uh} Z`;
   };
-  /* Ziegelreihen und Traufe */
+  /* Ziegelreihen, Traufe und je zwei Dachfenster pro Wohnung */
   const roofFace = (i, ux, uw) => { const a = i === 0 ? tipL : ux, b = i === 0 ? ux + uw : tipR;
+    const rh = eave - flatY, wh = rh * .56, ww = Math.min(wh * .8, (b - a) * .2), wy = flatY + (rh - wh) / 2;
+    const fenster = [1 / 3, 2 / 3].map(t => { const wx = a + (b - a) * t - ww / 2;
+      return `<g filter="url(#h-line)" pointer-events="none"><rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>` +
+        `<rect x="${wx + 4}" y="${wy + 4}" width="${ww - 8}" height="${wh - 8}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke="var(--ink)" stroke-width=".9"/></g>`; }).join('');
     return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
-      `<path d="M${a} ${eave} H${b}${i === 0 ? ` M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>`; };
+      `<path d="M${a} ${eave} H${b}${i === 0 ? ` M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
   out += `<rect x="${tipL + 5}" y="${flatY}" width="${tipR - tipL - 10}" height="${eave - flatY}" fill="var(--rule)"/>`;
   out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
