@@ -145,31 +145,37 @@ function drawHouse() {
   const W = houseSvg.clientWidth, H = houseSvg.clientHeight; if (!W || !H) return;
   const narrow = W < 520, m = narrow ? 14 : 28, roofH = H * .17, ground = H - 34, bodyTop = m + roofH;
   const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
-  const fh = (ground - bodyTop) / tot, x0 = m + 8, x1 = W - m - 8, half = (x1 - x0) / 2;
+  const fh = (ground - bodyTop) / tot, x0 = m - 3, x1 = W - m + 3, stairW = narrow ? 22 : 46, half = (x1 - x0 - stairW) / 2;
   let y = bodyTop, out = '';
-  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><filter id="h-line" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><pattern id="h-tiles" x="${x0 - 10}" y="${m + 20}" width="20" height="24" patternUnits="userSpaceOnUse"><path d="M0 12H20M0 24H20M5 0V12M15 12V24" fill="none" stroke="var(--ink)" stroke-opacity=".2" stroke-width="1"/></pattern></defs>`;
+  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><filter id="h-line" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><pattern id="h-tiles" x="${x0 + 5}" y="${m + 20}" width="20" height="24" patternUnits="userSpaceOnUse"><path d="M0 12H20M0 24H20M5 0V12M15 12V24" fill="none" stroke="var(--ink)" stroke-opacity=".2" stroke-width="1"/></pattern></defs>`;
   /* Vorderansicht: man schaut auf die vordere Dachfläche. Jede Hälfte gehört zur Atelier-Maisonette im 4. OG darunter */
-  const eave = bodyTop + 2, flatY = m + 20, tipL = x0 - 10, tipR = x1 + 10;
+  const eave = bodyTop + 2, flatY = m + 20, tipL = x0 + 5, tipR = x1 - 5, roofL = x0 + half + stairW - 5;
   /* Umriss einer Maisonette: Wohnung plus Dachhälfte darüber, als eine Fläche mit einem Rahmen */
   const maisonette = (i, ux, uy, uw, uh) => {
-    const inner = i === 0 ? ux + uw : ux, outer = i === 0 ? ux : ux + uw;
+    const inner = i === 0 ? ux + uw : ux, dach = roofL, outer = i === 0 ? ux : ux + uw;
     if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tipR} ${eave} L${tipR} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
-    /* links: Dachterrasse als Balken über das ganze Dach, gehört zur linken Wohnung */
-    return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${inner} ${flatY - 7} L${inner} ${uy + uh} Z`;
+    /* links: das Dachgeschoss reicht über den Treppenaufgang bis zur rechten Wohnung; Dachterrasse als Balken über das ganze Dach */
+    return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${dach} ${flatY - 7} L${dach} ${eave} L${inner} ${eave} L${inner} ${uy + uh} Z`;
   };
   /* Ziegelreihen, Traufe und je zwei Dachfenster pro Wohnung */
-  const roofFace = (i, ux, uw) => { const a = i === 0 ? tipL : ux, b = i === 0 ? ux + uw : tipR;
+  const roofFace = (i, ux, uw) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
     const rh = eave - flatY, wh = rh * .56, ww = Math.min(wh * .8, (b - a) * .2), wy = flatY + (rh - wh) / 2;
     const fenster = [1 / 3, 2 / 3].map(t => { const wx = a + (b - a) * t - ww / 2;
       return `<g filter="url(#h-line)" pointer-events="none"><rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>` +
         `<rect x="${wx + 4}" y="${wy + 4}" width="${ww - 8}" height="${wh - 8}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke="var(--ink)" stroke-width=".9"/></g>`; }).join('');
     return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
       `<path d="M${a} ${eave} H${b}${i === 0 ? ` M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
-  out += `<rect x="${tipL + 5}" y="${flatY}" width="${tipR - tipL - 10}" height="${eave - flatY}" fill="var(--rule)"/>`;
-  out += `<rect x="${x0}" y="${bodyTop}" width="${x1 - x0}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
+  out += `<rect x="${tipL}" y="${flatY}" width="${tipR - tipL}" height="${eave - flatY}" fill="var(--rule)"/>`;
+  out += `<rect x="${tipL}" y="${bodyTop}" width="${tipR - tipL}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
+  /* Treppenaufgang in der Mitte: zwei Läufe je Geschoss, bis zum Boden des 4. OG */
+  const sl = x0 + half, sr = sl + stairW, top4 = bodyTop + fh, n = 10, st = narrow ? 4 : 6, lw = (ground - top4) / n;
+  let sx = sl + 3, sy = ground, dir = 1, tr = `M${sx} ${sy}`;
+  for (let k = 0; k < n; k++) { for (let j = 0; j < st; j++) { sy -= lw / st; tr += ` V${sy}`; sx += dir * (stairW - 6) / st; tr += ` H${sx}`; } dir = -dir; }
+  out += `<g pointer-events="none"><title>Treppenaufgang</title><rect x="${sl}" y="${eave}" width="${stairW}" height="${ground - eave}" fill="color-mix(in srgb, var(--rule) 45%, var(--card))"/>` +
+    `<path d="${tr} M${sl} ${top4} H${sr}" fill="none" stroke="var(--ink)" stroke-width="1.3" stroke-linejoin="round" filter="url(#h-line)"/></g>`;
   floors.forEach(f => { const h = fh * f.h; ['L', 'R'].forEach((side, i) => {
     const u = p.einheiten.find(e => (f.k === 'EG' ? e.kurz.startsWith('EG') : e.kurz.startsWith(f.k + '.')) && e.kurz.trim().endsWith(side));
-    const ux = x0 + i * half + 5, uy = y + 5, uw = half - 10, uh = h - 10;
+    const ux = x0 + i * (half + stairW) + 5, uy = y + 5, uw = half - 10, uh = h - 10;
     if (!u) { out += f.k === '4' ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="var(--blue3)"/>` : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="var(--blue3)"/>`; return; }
     const o = ownerOf(u.owner), on = u.owner === S.owner, share = p.totals.total * u.wq;
     const col = `var(--c${((u.nr - 1) % 8) + 1})`;
