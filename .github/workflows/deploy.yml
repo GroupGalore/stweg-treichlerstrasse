@@ -74,6 +74,8 @@ jobs:
         with:
           role-to-assume: ${{ needs.config.outputs.role }}
           aws-region: ${{ needs.config.outputs.region }}
+      - uses: actions/setup-python@v5  # sam build braucht dieselbe Version wie die Lambda-Funktion
+        with: {python-version: "3.12"}
       - uses: aws-actions/setup-sam@v2
         with: {use-installer: true}
       - name: Absender fuer Anmelde-Mails in Frankfurt vorbereiten
