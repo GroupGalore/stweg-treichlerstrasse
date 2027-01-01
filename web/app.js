@@ -213,15 +213,14 @@ function drawHouse() {
   }); y += h; });
   /* Hauseingang mit Innenhof: graue Glastür mit Oberlicht */
   const ea = x0 + half + stairW + 5 + (half - 10) * .5 + 6, eb = tipR, et = ground - fh * .85 + 4, ec = (ea + eb) / 2;
-  const dw = (eb - ea) * .8, dh = (ground - et) * .7, dl = ec - dw / 2, dr = ec + dw / 2, dt = ground - dh, ol = dt + dh * .24, g3 = dw / 3, gp = narrow ? 2.5 : 4;
+  const dw = (eb - ea) * .8, dh = (ground - et) * .88, dl = ec - dw / 2, dr = ec + dw / 2, dt = ground - dh, ol = dt + dh * .24, g3 = dw / 3, gp = narrow ? 2.5 : 4;
   const glas = 'color-mix(in srgb, #8fb3b5 45%, var(--card))';
   out += `<g stroke="var(--ink)" stroke-linejoin="round" filter="url(#h-line)"><title>Hauseingang mit Innenhof</title><rect x="${ea}" y="${et}" width="${eb - ea}" height="${ground - et}" fill="${allgemein}" stroke-width="1.3"/>` +
     `<rect x="${dl}" y="${dt}" width="${dw}" height="${dh}" fill="#b9bdbf" stroke-width="1.3"/>` +
     `<path d="M${dl + gp} ${dt + gp} H${dr - g3 - gp / 2} V${ol - gp / 2} H${dl + gp} Z M${dr - g3 + gp / 2} ${dt + gp} H${dr - gp} V${ol - gp / 2} H${dr - g3 + gp / 2} Z" fill="${glas}" stroke-width=".8"/>` +
     [0, 1, 2].map(k => { const l = dl + g3 * k + gp, q = dl + g3 * (k + 1) - gp, hoch = ol + gp, tief = ol + gp + dh * .1, yl = k === 0 ? tief : hoch, yr = k === 2 ? tief : hoch;
       return `<path d="M${l} ${ground - dh * .12} V${yl} Q${(l + q) / 2} ${hoch - (k === 1 ? gp / 2 : 0)} ${q} ${yr} V${ground - dh * .12} Z" fill="${glas}" stroke-width=".8"/>`; }).join('') +
-    `<path d="M${dl + g3} ${ol} V${ground} M${dl + 2 * g3} ${ol} V${ground} M${dl} ${ol} H${dr}" fill="none" stroke-width=".8"/></g>` +
-    `<text x="${ec}" y="${(et + dt) / 2 + 4}" text-anchor="middle" font-size="${narrow ? 10.5 : 12}" font-weight="600" fill="var(--ink)" style="stroke:${allgemein}" pointer-events="none">Allgemein</text>`;
+    `<path d="M${dl + g3} ${ol} V${ground} M${dl + 2 * g3} ${ol} V${ground} M${dl} ${ol} H${dr}" fill="none" stroke-width=".8"/></g>`;
   /* Traufe am Boden des 4. OG */
   out += `<rect x="${tipL}" y="${top4 - 4}" width="${tipR - tipL}" height="8" fill="var(--rule)" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-rough)" pointer-events="none"/>`;
   /* Balkone an der Fassade: verbinden im 1., 2. und 3. OG die linke und die rechte Wohnung, gemeinsam genutzt */
