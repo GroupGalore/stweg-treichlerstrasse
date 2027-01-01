@@ -147,17 +147,18 @@ function drawHouse() {
   const floors = [{k: '4', h: 1}, {k: '3', h: 1}, {k: '2', h: 1}, {k: 'EG', h: 1.7}], tot = floors.reduce((a, f) => a + f.h, 0);
   const fh = (ground - bodyTop) / tot, x0 = m - 3, x1 = W - m + 3, stairW = narrow ? 44 : 92, half = (x1 - x0 - stairW) / 2;
   let y = bodyTop, out = '';
-  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><filter id="h-line" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><pattern id="h-tiles" x="${x0 + 5}" y="${m + 20}" width="20" height="24" patternUnits="userSpaceOnUse"><path d="M0 12H20M0 24H20M5 0V12M15 12V24" fill="none" stroke="var(--ink)" stroke-opacity=".2" stroke-width="1"/></pattern></defs>`;
+  out += `<defs><filter id="h-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><filter id="h-line" filterUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><feTurbulence type="fractalNoise" baseFrequency=".04" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="2.2"/></filter><pattern id="h-tiles" x="${x0 + 5}" y="${m + 20}" width="14" height="22" patternUnits="userSpaceOnUse"><path d="M0 0V5Q.5 11 7 11Q13.5 11 14 5V0M7 11V16Q7.5 22 14 22M7 16Q6.5 22 0 22" fill="none" stroke="var(--ink)" stroke-opacity=".27" stroke-width="1"/></pattern></defs>`;
   /* Vorderansicht: man schaut auf die vordere Dachfläche. Jede Hälfte gehört zur Atelier-Maisonette im 4. OG darunter */
   const eave = bodyTop + 2, flatY = m + 20, tipL = x0 + 5, tipR = x1 - 5, roofL = x0 + half + stairW - 5;
   /* Umriss einer Maisonette: Wohnung plus Dachhälfte darüber, als eine Fläche mit einem Rahmen */
   const maisonette = (i, ux, uy, uw, uh) => {
     const inner = i === 0 ? ux + uw : ux, dach = roofL, outer = i === 0 ? ux : ux + uw;
-    if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tipR} ${eave} L${tipR} ${flatY} L${inner} ${flatY} L${inner} ${uy + uh} Z`;
+    /* rechts: reicht im 4. OG über das Treppenhaus bis an die Mauer der linken Wohnung */
+    if (i === 1) return `M${outer} ${uy + uh} L${outer} ${eave} L${tipR} ${eave} L${tipR} ${flatY} L${inner} ${flatY} L${inner} ${eave} L${x0 + half - 5} ${eave} L${x0 + half - 5} ${uy + uh} Z`;
     /* links: das Dachgeschoss reicht über den Treppenaufgang bis zur rechten Wohnung; Dachterrasse als Balken über das ganze Dach */
     return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${dach} ${flatY - 7} L${dach} ${eave} L${inner} ${eave} L${inner} ${uy + uh} Z`;
   };
-  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), pro Wohnung oben zwei Dachfenster und darunter, direkt über der Traufe, zwei Lukarnen mit Dreiecksgiebel */
+  /* Dachfläche: Biberschwanzziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), pro Wohnung oben zwei Dachfenster und darunter, direkt über der Traufe, zwei Lukarnen mit Dreiecksgiebel */
   const skH = narrow ? 30 : 40, skY = flatY + 10, lukH = narrow ? 58 : 70;
   const roofFace = (i, ux, uw, yb) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
     const ww = narrow ? 30 : 48, bh = lukH * .69, gh = lukH * .31, wy = yb - bh;
@@ -191,10 +192,9 @@ function drawHouse() {
     const col = `var(--c${((u.nr - 1) % 8) + 1})`;
     const fill = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`, ink = on ? '#fff' : 'var(--ink)', stroke = on ? col : `color-mix(in srgb, ${col} 30%, var(--card))`;
     /* Wohnungsteil auf der Strassenseite, der vor dem Treppenhaus liegt: schraffiert */
-    /* im 4. OG reicht die rechte Wohnung über das ganze Treppenhaus bis an die Mauer der linken */
-    const grenze = f.k === '4' ? sl - 5 : sm, vx = i === 0 ? ux + uw : grenze, vw = (i === 0 ? grenze : ux) - vx, vy = f.k === '4' ? eave : uy, vh = uy + uh - vy;
-    const vor = vw <= 0 ? '' : `<pattern id="h-vor${u.nr}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${i === 0 ? 45 : -45})"><rect width="7" height="7" fill="${col}" fill-opacity="${on ? .3 : .12}"/><path d="M0 0V7" stroke="${col}" stroke-width="${on ? 5 : 3}" stroke-opacity="${on ? .9 : .6}"/></pattern>` +
-      `<rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="url(#h-vor${u.nr})" stroke="var(--ink)" stroke-width="${on ? 1.8 : .9}" filter="url(#h-rough)"/>`;
+    const vx = i === 0 ? ux + uw : sm, vw = (i === 0 ? sm : ux) - vx;
+    const vor = f.k === '4' ? '' : `<pattern id="h-vor${u.nr}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(${i === 0 ? 45 : -45})"><rect width="7" height="7" fill="${col}" fill-opacity="${on ? .3 : .12}"/><path d="M0 0V7" stroke="${col}" stroke-width="${on ? 5 : 3}" stroke-opacity="${on ? .9 : .6}"/></pattern>` +
+      `<rect x="${vx}" y="${uy}" width="${vw}" height="${uh}" fill="url(#h-vor${u.nr})" stroke="var(--ink)" stroke-width="${on ? 1.8 : .9}" filter="url(#h-rough)"/>`;
     /* EG rechts: nur ein Raum gehört zur Wohnung, rechts davon liegt der Hauseingang zum Innenhof */
     const egOben = ground - fh * .85, ex = ux + uw * .5;
     const form = f.k === 'EG' && i === 1 ? `M${ux} ${uy} H${ux + uw} V${egOben - 3} H${ex} V${uy + uh} H${ux} Z` : `M${ux} ${uy} H${ux + uw} V${uy + uh} H${ux} Z`;
