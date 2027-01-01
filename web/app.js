@@ -157,12 +157,13 @@ function drawHouse() {
     /* links: das Dachgeschoss reicht über den Treppenaufgang bis zur rechten Wohnung; Dachterrasse als Balken über das ganze Dach */
     return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${dach} ${flatY - 7} L${dach} ${eave} L${inner} ${eave} L${inner} ${uy + uh} Z`;
   };
-  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), dazu je zwei Dachfenster pro Wohnung */
+  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), dazu je zwei Lukarnen mit Dreiecksgiebel pro Wohnung, direkt über der Traufe */
   const roofFace = (i, ux, uw, yb) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
-    const rh = eave - flatY, wh = rh * .56, ww = Math.min(wh * .8, (b - a) * .2), wy = flatY + (rh - wh) / 2;
-    const fenster = [1 / 3, 2 / 3].map(t => { const wx = a + (b - a) * t - ww / 2;
-      return `<g filter="url(#h-line)" pointer-events="none"><rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>` +
-        `<rect x="${wx + 4}" y="${wy + 4}" width="${ww - 8}" height="${wh - 8}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke="var(--ink)" stroke-width=".9"/></g>`; }).join('');
+    const ww = narrow ? 30 : 48, bh = (yb - eave) * .56, gh = (yb - eave) * .24, wy = yb - bh;
+    const fenster = (i === 0 ? [ux + uw * .24, ux + uw * .76] : [x0 + half + stairW / 2, ux + uw / 2]).map(c => { const l = c - ww / 2;
+      return `<g filter="url(#h-line)" pointer-events="none" stroke="var(--ink)" stroke-linejoin="round"><rect x="${l}" y="${wy}" width="${ww}" height="${bh}" fill="var(--rule)" stroke-width="1.4"/>` +
+        `<path d="M${l - 5} ${wy} L${c} ${wy - gh} L${l + ww + 5} ${wy} Z" fill="var(--rule)" stroke-width="1.6"/><path d="M${l + 5} ${wy - 4} L${c} ${wy - gh + 6} L${l + ww - 5} ${wy - 4} Z" fill="none" stroke-width=".8"/>` +
+        `<rect x="${l + 6}" y="${wy + 6}" width="${ww - 12}" height="${bh - 10}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke-width="1"/><path d="M${c} ${wy + 6} V${yb - 4} M${l + 6} ${wy + 6 + (bh - 10) * .3} H${l + ww - 6}" fill="none" stroke-width="1"/></g>`; }).join('');
     return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
       `<rect x="${i === 0 ? ux : x0 + half - 5}" y="${eave}" width="${i === 0 ? uw : ux + uw - (x0 + half - 5)}" height="${yb - eave}" fill="url(#h-tiles)" pointer-events="none"/>` +
       `<path d="${i === 0 ? `M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
@@ -195,7 +196,7 @@ function drawHouse() {
     const lines = [[`${u.kurz} · ${pct(u.wq)}`, 12, 400], [nm, narrow ? 13 : 15, 700]];
     if (bew) lines.push([bew, narrow ? 11.5 : 13, 400, true]);
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
-    const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = uy + uh / 2 - (lines.length - 1) * lh / 2 + 4;
+    const lh = narrow ? 16 : 19, cx = f.k !== '4' ? ux + uw / 2 : i === 0 ? (tipL + roofL) / 2 : (ux + tipR) / 2, top = (f.k === '4' ? (flatY + eave) / 2 + 4 : uy + uh / 2) - (lines.length - 1) * lh / 2 + 4;
     out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}">${vor}${f.k === '4'
         ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>${roofFace(i, ux, uw, uy + uh)}`
         : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>`}` +
