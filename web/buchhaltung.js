@@ -37,7 +37,7 @@ async function speichern(path, body, ok, method = 'POST') {
   if (S.busy) return; S.busy = true; sag('Wird gespeichert, die PDFs werden neu erstellt …');
   const p = cur();
   try { const n = await api(path, {method, body: {per: p.per, rev: p.rev || 0, ...body}});
-        edit = null; refreshPeriod(n); window.renderBuchhaltung(); sag(`${ok} Nach Wertquote verteilt: ${chf(n.totals.total)}.`); }
+        edit = null; refreshPeriod(n); window.renderBuchhaltung(); sag(`${ok} Zu verteilen nach Wertquote: ${chf(n.totals.total)}.`); }
   catch (e) { sag(e.message || 'Speichern nicht möglich.', true); }
   S.busy = false;
 }

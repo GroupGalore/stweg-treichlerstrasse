@@ -133,7 +133,7 @@ function renderHead() {
   $('bigLabel').textContent = prov ? `Hochrechnung, davon ${chf(t.totalErw)} noch erwartet` : 'Total der Periode';
   const rows = [['Ausgaben', t.ausg], ['+ Einlage Erneuerungsfonds', t.ef], ['− Aufwandsminderungen', -t.mind]];
   $('figs').innerHTML = rows.map(r => `<div class="fig-row"><span>${r[0]}</span><span>${chf(r[1])}</span></div>`).join('') +
-    `<div class="fig-row tot"><span>Nach Wertquote verteilt</span><span>${chf(t.total)}</span></div>` +
+    `<div class="fig-row tot"><span>Zu verteilen nach Wertquote</span><span>${chf(t.total)}</span></div>` +
     `<div class="fig-row sub"><span>Direkt einzelnen Wohnungen belastet</span><span>${chf(t.direkt)}</span></div>` +
     (arch && !t.infoIst ? '' : `<div class="fig-row sub"><span>${arch ? 'Heizkosten (separat abgerechnet, nicht verteilt)' : 'Fernwärme (via Techem, nicht verteilt)'}</span><span>${chf((t.infoIst || 0) + (t.infoErw || 0))}</span></div>`) +
     (p.bank ? `<div class="fig-row"><span>Betriebskonto per ${esc(dmy(p.bank.bkDatum))}</span><span>${chf(p.bank.bk)}</span></div>` +
