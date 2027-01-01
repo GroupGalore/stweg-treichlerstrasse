@@ -157,14 +157,15 @@ function drawHouse() {
     /* links: das Dachgeschoss reicht über den Treppenaufgang bis zur rechten Wohnung; Dachterrasse als Balken über das ganze Dach */
     return `M${outer} ${uy + uh} L${outer} ${eave} L${tipL} ${eave} L${tipL} ${m} L${tipR} ${m} L${tipR} ${flatY - 7} L${dach} ${flatY - 7} L${dach} ${eave} L${inner} ${eave} L${inner} ${uy + uh} Z`;
   };
-  /* Ziegelreihen, Traufe und je zwei Dachfenster pro Wohnung */
-  const roofFace = (i, ux, uw) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
+  /* Dachfläche: Ziegel vom First bis zum Boden des 4. OG (innen nur Dachschrägen), dazu je zwei Dachfenster pro Wohnung */
+  const roofFace = (i, ux, uw, yb) => { const a = i === 0 ? tipL : ux, b = i === 0 ? roofL : tipR;
     const rh = eave - flatY, wh = rh * .56, ww = Math.min(wh * .8, (b - a) * .2), wy = flatY + (rh - wh) / 2;
     const fenster = [1 / 3, 2 / 3].map(t => { const wx = a + (b - a) * t - ww / 2;
       return `<g filter="url(#h-line)" pointer-events="none"><rect x="${wx}" y="${wy}" width="${ww}" height="${wh}" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/>` +
         `<rect x="${wx + 4}" y="${wy + 4}" width="${ww - 8}" height="${wh - 8}" fill="color-mix(in srgb, #7fa9c4 45%, var(--card))" stroke="var(--ink)" stroke-width=".9"/></g>`; }).join('');
     return `<rect x="${a}" y="${flatY}" width="${b - a}" height="${eave - flatY}" fill="url(#h-tiles)" pointer-events="none"/>` +
-      `<path d="M${a} ${eave} H${b}${i === 0 ? ` M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
+      `<rect x="${i === 0 ? ux : x0 + half - 5}" y="${eave}" width="${i === 0 ? uw : ux + uw - (x0 + half - 5)}" height="${yb - eave}" fill="url(#h-tiles)" pointer-events="none"/>` +
+      `<path d="${i === 0 ? `M${a} ${flatY} H${b}` : ''}" fill="none" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-line)" pointer-events="none"/>` + fenster; };
   out += `<rect x="${tipL}" y="${flatY}" width="${tipR - tipL}" height="${eave - flatY}" fill="var(--rule)"/>`;
   out += `<rect x="${tipL}" y="${bodyTop}" width="${tipR - tipL}" height="${ground - bodyTop}" fill="var(--rule)"/>`;
   /* Treppenhaus von vorne: je Geschoss links der Lauf zum Zwischenpodest, rechts der Lauf zum nächsten Geschoss */
@@ -196,10 +197,12 @@ function drawHouse() {
     lines.push([chf(share), narrow ? 12.5 : 14, 600]);
     const lh = narrow ? 16 : 19, cx = ux + uw / 2, top = uy + uh / 2 - (lines.length - 1) * lh / 2 + 4;
     out += `<g data-o="${esc(u.owner)}"${click} aria-label="${esc(u.lang)}, ${esc(o?.kurz)}${mi ? ', ' + esc(bew) : ''}">${vor}${f.k === '4'
-        ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>${roofFace(i, ux, uw)}`
+        ? `<path d="${maisonette(i, ux, uy, uw, uh)}" fill="${fill}" filter="url(#h-rough)"/><path d="${maisonette(i, ux, uy, uw, uh)}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" stroke-linejoin="round" filter="url(#h-rough)"/>${roofFace(i, ux, uw, uy + uh)}`
         : `<rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="${fill}" filter="url(#h-rough)"/><rect x="${ux}" y="${uy}" width="${uw}" height="${uh}" fill="none" stroke="var(--ink)" stroke-width="${on ? 2.6 : 1.3}" filter="url(#h-rough)"/>`}` +
       lines.map(([t, fs, fw, it], i) => `<text x="${cx}" y="${top + i * lh}" text-anchor="middle" font-size="${fs}" font-weight="${fw}"${it ? ' font-style="italic"' : ''} fill="${ink}" style="stroke:${stroke}">${esc(t)}</text>`).join('') + `</g>`;
   }); y += h; });
+  /* Traufe am Boden des 4. OG */
+  out += `<rect x="${tipL}" y="${top4 - 4}" width="${tipR - tipL}" height="8" fill="var(--rule)" stroke="var(--ink)" stroke-width="1.3" filter="url(#h-rough)" pointer-events="none"/>`;
   /* Balkone an der Fassade: verbinden im 1., 2. und 3. OG die linke und die rechte Wohnung, gemeinsam genutzt */
   const bw = stairW + (narrow ? 6 : 52), bh = narrow ? 17 : 24, bl = sm - bw / 2, br = sm + bw / 2, nb = narrow ? 9 : 20;
   [ground - fh * .85, top4 + 2 * fh, top4 + fh].forEach(by => { const o = by - bh; let d = `M${bl} ${by} V${o} H${br} V${by}`;
